@@ -1554,7 +1554,9 @@ No defects are found form `GET /wallet/statement`
 
 ## 4. Individual Reflections
 
-**Arman Kabir (0112230478): POST /auth/register** accepts invalid phone numbers, 5-character passwords and case-sensitive emails POST /auth/login** I used CIT to reduce 24 combinations to 11 cases. All 11 passed, GET /me**, POST /me/pin**, POST /kyc**, GET /kyc**, /transactions/cash-in**, /transactions/send**, /transactions/cash-out**, POST /transactions/merchant-payment, POST /transactions/:id/refund**, GET /transactions**, GET /transactions/:id, GET /transactions/:id/timeline
+**Arman Kabir (0112230478): Across the Wallet-Lite testing, I owned the Auth, Transactions and Internal routes, plus the KYC route. For Auth I worked through POST /auth/register, POST /auth/login, GET /me and POST /me/pin, including the PIN lockout sequence. For Transactions I designed and ran the test cases for cash-in, send, cash-out, merchant payment, refund, the transaction list, the transaction detail and the timeline. Most of the defects I documented came from this work, including fee and commission rounding errors, ledger balances that don't follow the running total, a refund fee that doesn't match the merchant's net change, and the most serious one, where users who aren't party to a transaction can read its details and timeline. I also wrote the test plans and report sections for these routes and turned the spec into the five-step method for each endpoint.
+Endpoints: POST /auth/register, POST /auth/login, GET /me**, POST /me/pin, POST /kyc**, GET /kyc, /transactions/cash-in, /transactions/send, /transactions/cash-out, POST /transactions/merchant-payment, POST /transactions/:id/refund, GET /transactions, GET /transactions/:id, GET /transactions/:id/timeline
 
-**Tasniya Khan (): GET /wallet**, GET /wallet/statement**
+**Tasniya Khan (): I tested GET /wallet across customer, agent and merchant accounts in each KYC and usage state, plus the admin and no-token cases, and every status code matched what I expected. For GET /wallet/statement, I covered the sort and filter options, the invalid parameter cases and the access rules for each role.
+Endpoints: GET /wallet, GET /wallet/statement
 
