@@ -363,6 +363,50 @@ Idempotency-Key is left out, as for the other money-movement endpoints.
 | BASIC customer | active merchant | 1000000 | correct | missing | enough | under limits | Per-transaction limit exceeded | 400 |
 | FULL customer | active merchant | 2600000 | correct | missing | enough | under limits | Per-transaction limit exceeded | 400 |
 
+---
+
+### 1.11 POST /transactions/:id/refund
+
+Choices:
+
+| Choice | Values |
+|---|---|
+| 1. Caller | none, customer, agent, admin, receiving merchant, second merchant |
+| 2. Original transaction | completed merchant payment (10050, merchantFee 101), fresh merchant payment (10050), reversed merchant payment, merchant payment older than 30 days, send, unknown ID |
+| 3. Refund amount | missing, 0, 99, 100, 3333, 6717, 6718, 10050, 10051 |
+| 4. Refund sequence | single full refund, first of two partial refunds, final refund after a partial |
+| 5. PIN | correct, wrong (99999), locked |
+| 6. Merchant balance | enough for amount minus feeReturned, not enough |
+| 7. Refund window | inside 30 days, past 30 days |
+
+Idempotency-Key is left out, as for the other money-movement endpoints.
+
+| Choice 1: Caller | Choice 2: Original transaction | Choice 3: Refund amount | Choice 4: Sequence | Choice 5: PIN | Choice 6: Merchant balance | Choice 7: Window | Expected Response | Expected Status |
+|---|---|---|---|---|---|---|---|---|
+| receiving merchant | completed merchant payment 10050 | 3333 | first of two | correct | enough | inside 30 days | feeReturned 33, merchant −3300, refundedAmount 3333 | 201 |
+| receiving merchant | completed merchant payment 10050 | 6717 | final, after 3333 | correct | enough | inside 30 days | feeReturned 68, merchant −6649, refundedAmount 10050 | 201 |
+| receiving merchant | fresh merchant payment 10050 | 10050 | single full | correct | enough | inside 30 days | feeReturned 101, merchant −9949 | 201 |
+| receiving merchant | fresh merchant payment 10050 | 100 | single minimum | correct | enough | inside 30 days | feeReturned 1, merchant −99 | 201 |
+| none | completed merchant payment 10050 | 3333 | first of two | correct | enough | inside 30 days | Missing token | 401 |
+| customer | completed merchant payment 10050 | 3333 | first of two | correct | enough | inside 30 days | Only merchant accounts can issue refunds | 403 |
+| agent | completed merchant payment 10050 | 3333 | first of two | correct | enough | inside 30 days | Only merchant accounts can issue refunds | 403 |
+| admin | completed merchant payment 10050 | 3333 | first of two | correct | enough | inside 30 days | Only merchant accounts can issue refunds | 403 |
+| second merchant | completed merchant payment 10050 | 3333 | first of two | correct | enough | inside 30 days | Only the merchant who received this payment can refund it | 403 |
+| receiving merchant | completed merchant payment 10050 | missing | first of two | correct | enough | inside 30 days | amount and pin are required | 400 |
+| receiving merchant | completed merchant payment 10050 | 3333 | first of two | missing | enough | inside 30 days | amount and pin are required | 400 |
+| receiving merchant | completed merchant payment 10050 | 0 | first of two | correct | enough | inside 30 days | amount must be a positive integer (poisha) | 400 |
+| receiving merchant | completed merchant payment 10050 | 99 | first of two | correct | enough | inside 30 days | amount must be at least 100 | 400 |
+| receiving merchant | unknown transaction ID | 3333 | first of two | correct | enough | inside 30 days | Transaction not found | 404 |
+| receiving merchant | reversed merchant payment | 3333 | first of two | correct | enough | inside 30 days | Transaction has been reversed | 409 |
+| receiving merchant | merchant payment older than 30 days | 3333 | first of two | correct | enough | past 30 days | Refund window has passed | 400 |
+| receiving merchant | fresh merchant payment 10050 | 10051 | single | correct | enough | inside 30 days | Refund amount exceeds the refundable balance | 400 |
+| receiving merchant | completed merchant payment 10050 | 3333 | first of two | wrong (99999) | enough | inside 30 days | Incorrect PIN (status open with instructor) | 401 or 403 |
+| receiving merchant | completed merchant payment 10050 | 3333 | first of two | locked | enough | inside 30 days | PIN is locked. Try again later. | 403 |
+| receiving merchant | completed merchant payment 10050 | 3333 | first of two | correct | not enough | inside 30 days | Insufficient balance | 400 |
+
+---
+
+
 ## 2. Test Cases
 
 ### 2.1 /auth/register
@@ -645,6 +689,33 @@ Idempotency-Key is left out, as for the other money-movement endpoints.
 | 5a723b | Balance below amount | POST /transactions/merchant-payment | Customer balance below 1000 | Send amount 1000 | 400, Insufficient balance | 400 Bad Request, Insufficient balance | Pass |
 | c45310 | BASIC amount over per-transaction limit | POST /transactions/merchant-payment | BASIC customer | Send 1000000 | 400, Per-transaction limit exceeded | 400 Bad Request, Per-transaction limit exceeded | Pass |
 | e1639d | FULL amount over per-transaction limit | POST /transactions/merchant-payment | FULL customer | Send 2600000 | 400, Per-transaction limit exceeded | 400 Bad Request, Per-transaction limit exceeded | Pass |
+
+---
+
+### 2.11 POST /transactions/:id/refund
+
+| ID | Short Title | Endpoint | Pre-conditions | Steps | Expected Status Code + Result | Actual Status Code + Result | Verdict |
+|---|---|---|---|---|---|---|---|
+| 6aac84 | First partial refund of 3333 | POST /transactions/:id/refund | Completed merchant payment 10050 | Refund 3333 with merchant token | 201, feeReturned 33, merchant −3300 | 201 Created, merchant net −3333 (no fee returned) | Fail |
+| 473b81 | Final refund of 6717 after R1 | POST /transactions/:id/refund | R1 done | Refund 6717 with merchant token | 201, feeReturned 68, merchant −6649, refundedAmount 10050 | 201 Created, feeReturned 66, merchant net −6717 | Fail |
+| b1987d | Single full refund of 10050 | POST /transactions/:id/refund | Fresh merchant payment 10050 | Refund 10050 | 201, feeReturned 101, merchant −9949 | 201 Created, original fee 100, merchant charged 10050 | Fail |
+| 759be1 | Minimum refund of 100 | POST /transactions/:id/refund | Fresh merchant payment 10050 | Refund 100 | 201, feeReturned 1, merchant −99 | 201 Created, merchant charged 100 | Fail |
+| 29f165 | No token | POST /transactions/:id/refund | None | Send valid body with no Authorization header | 401, Missing token | 401 Unauthorized, Missing token | Pass |
+| ec308d | Customer caller | POST /transactions/:id/refund | Customer logged in | Send valid body with customer token | 403, Only merchant accounts can issue refunds | 403 Forbidden, same message | Pass |
+| 2b72b3 | Agent caller | POST /transactions/:id/refund | Agent logged in | Send valid body with agent token | 403, Only merchant accounts can issue refunds | 403 Forbidden, same message | Pass |
+| fe5595 | Admin caller | POST /transactions/:id/refund | Seeded admin | Send valid body with admin token | 403, Only merchant accounts can issue refunds | 403 Forbidden, same message | Pass |
+| a9a9a4 | Second merchant | POST /transactions/:id/refund | Second merchant logged in | Send valid body with second merchant token | 403, Only the merchant who received this payment can refund it | 403 Forbidden, same message | Pass |
+| ea8ccd | amount missing | POST /transactions/:id/refund | None | Send body without amount | 400, amount and pin are required | 400 Bad Request, same message | Pass |
+| e049ef | pin missing | POST /transactions/:id/refund | None | Send body without pin | 400, amount and pin are required | 400 Bad Request, same message | Pass |
+| bd9d86 | amount 0 | POST /transactions/:id/refund | None | Send amount 0 | 400, amount must be a positive integer (poisha) | 500 Internal Server Error | Fail |
+| 81f44b | amount 99 | POST /transactions/:id/refund | None | Send amount 99 | 400, amount must be at least 100 | 400 Bad Request, same message | Pass |
+| 97cce5 | Unknown transaction ID | POST /transactions/:id/refund | None | Send refund to a non-existent ID | 404, Transaction not found | 500 Internal Server Error | Fail |
+| 7fd010 | Reversed merchant payment | POST /transactions/:id/refund | Payment reversed by admin | Send refund | 409, Transaction has been reversed | 409 Conflict, same message | Pass |
+| cbaefc | Merchant payment older than 30 days | POST /transactions/:id/refund | Clock moved past 30 days from payment | Send refund of 3333 | 400, Refund window has passed | 400 Bad Request, same message | Pass |
+| c8c440 | Amount over refundable balance | POST /transactions/:id/refund | Fresh merchant payment 10050 | Send refund of 10051 | 400, Refund amount exceeds the refundable balance | 400 Bad Request, same message | Pass |
+| ac0fdb | Wrong PIN | POST /transactions/:id/refund | Merchant PIN correct | Send with pin 99999 | 401 or 403 (open with instructor) | 401 Unauthorized, Incorrect PIN | Pass |
+| f48b5e | Locked PIN | POST /transactions/:id/refund | Merchant locked after three wrong attempts | Send with correct PIN | 403, PIN is locked. Try again later. | Message matches, status 403 | pass |
+| 5a723b | Merchant balance too low | POST /transactions/:id/refund | Merchant drained below amount minus feeReturned | Send refund of 3333 | 400, Insufficient balance | 400 Bad Request, Insufficient balance | Pass |
 
 ## 3. Defect Reports
 
@@ -952,7 +1023,85 @@ No defects are confirmed for `GET /kyc`
 
 **Actual:** 500 `Internal server error`.
 
+---
+
+### 3.11 POST /transactions/:id/refund
+#### Defect 6aac84
+
+| Field | Details |
+|---|---|
+| **ID** | 6aac84 *(last 6 characters of `_lab.requestId`)* |
+| **Title** | Refund does not return the merchant's fee share |
+| **Severity** | High |
+| **Test Case No.** | 6aac84, 473b81, b1987d, 759be1 |
+| **Flag** | Root cause is likely the merchant payment defect 7dedd5: the merchant fee is never deducted from the merchant, so there is no fee to return |
+
+**Steps to Reproduce**
+1. Merchant receives a 10050 payment.
+2. Merchant refunds 3333 with `POST /transactions/:id/refund`.
+
+**Expected:** `feeReturned` = 33. Merchant net change −3300. Customer receives 3333.
+
+**Actual:** Merchant net change −3333. No fee is returned. Full-refund and minimum-refund cases show the same pattern.
+
+---
+
+#### Defect 473b81
+
+| Field | Details |
+|---|---|
+| **ID** | 473b81 *(last 6 characters of `_lab.requestId`)* |
+| **Title** | Final refund returns the wrong fee share and doesn't match the merchant's net change |
+| **Severity** | Medium |
+| **Test Case No.** | 473b81 |
+| **Flag** | The response's `feeReturned` (66) and the merchant's net change (−6717) contradict each other |
+
+**Steps to Reproduce**
+1. Refund 3333, then refund 6717 on the same payment.
+
+**Expected:** Final `feeReturned` = 68 (101 minus the earlier 33). Total returned = 101. Merchant net −6649.
+
+**Actual:** `feeReturned` = 66. Merchant net −6717.
+
+---
+
+#### Defect 97cce5
+
+| Field | Details |
+|---|---|
+| **ID** | 97cce5 *(last 6 characters of `_lab.requestId`)* |
+| **Title** | Refund of an unknown transaction ID returns a server error |
+| **Severity** | Medium |
+| **Test Case No.** | 97cce5 |
+| **Flag** | The lookup doesn't handle a missing transaction |
+
+**Steps to Reproduce**
+1. Merchant sends `POST /transactions/:id/refund` with an ID that doesn't exist.
+
+**Expected:** 404 `Transaction not found`.
+
+**Actual:** 500 `Internal server error`.
+
+---
+
+#### Defect bd9d86
+
+| Field | Details |
+|---|---|
+| **ID** | bd9d86 *(last 6 characters of `_lab.requestId`)* |
+| **Title** | Zero amount on refund causes a server error |
+| **Severity** | High |
+| **Test Case No.** | bd9d86 |
+| **Flag** | Same root cause as the zero-amount defects on send, cash-in, cash-out and merchant payment |
+
+**Steps to Reproduce**
+1. Merchant sends `POST /transactions/:id/refund` with `amount` = `0`.
+
+**Expected:** 400 `amount must be a positive integer (poisha)`.
+
+**Actual:** 500 `Internal server error`.
+
 ## 4. Individual Reflections
 
-**Arman Kabir (0112230478): POST /auth/register** accepts invalid phone numbers, 5-character passwords and case-sensitive emails POST /auth/login** I used CIT to reduce 24 combinations to 11 cases. All 11 passed, GET /me**, POST /me/pin**, POST /kyc**, GET /kyc**, /transactions/cash-in**, /transactions/send**, /transactions/cash-out**, POST /transactions/merchant-payment, 
+**Arman Kabir (0112230478): POST /auth/register** accepts invalid phone numbers, 5-character passwords and case-sensitive emails POST /auth/login** I used CIT to reduce 24 combinations to 11 cases. All 11 passed, GET /me**, POST /me/pin**, POST /kyc**, GET /kyc**, /transactions/cash-in**, /transactions/send**, /transactions/cash-out**, POST /transactions/merchant-payment, POST /transactions/:id/refund**
 
