@@ -550,6 +550,47 @@ Choices:
 
 Valid combinations were reduced with pairwise (CIT) to 32 cases. The 6 invalid values are tested one at a time, giving 38 cases in total.
 
+| Choice 1: Caller | Choice 2: Ledger history | Choice 3: Sort | Choice 4: Filter | Expected Response | Expected Status |
+|---|---|---|---|---|---|
+| Customer | none | none | none | Empty array | 200 |
+| Customer | one entry | asc | id = {{entryId}} | The one entry with that id | 200 |
+| Customer | several incl fee | desc | transactionId = {{sendTxnId}} | That transaction's entries, newest first | 200 |
+| Agent | none | asc | transactionId = {{sendTxnId}} | Empty array, with no other user's entries | 200 |
+| Agent | one entry | none | kind = fee | Own fee entries only | 200 |
+| Agent | refund/reversal | desc | none | Own entries, newest first, including refund or reversal entries | 200 |
+| Merchant | none | desc | id = {{entryId}} | Empty array | 200 |
+| Merchant | several incl fee | none | direction = debit | Debit entries only | 200 |
+| Merchant | refund/reversal | asc | kind = refund | Refund entries, oldest first | 200 |
+| Customer | refund/reversal | none | amount = 1000 | Entries with amount exactly 1000 | 200 |
+| Agent | several incl fee | asc | amount = 500 | Entries with amount exactly 500 | 200 |
+| Merchant | one entry | desc | amount = 1000 | Matching entries only | 200 |
+| Customer | none | none | balanceAfter = 957201 | Empty array | 200 |
+| Customer | none | none | createdAt = {{entryCreatedAt}} | Empty array | 200 |
+| Customer | none | asc | direction = credit | Empty array | 200 |
+| Customer | none | desc | kind = fee | Empty array | 200 |
+| Agent | one entry | asc | balanceAfter = {{entryBalanceAfter}} | The matching entry | 200 |
+| Agent | one entry | asc | createdAt = {{entryCreatedAt}} | The matching entry | 200 |
+| Agent | one entry | desc | direction = credit | Credit entries only | 200 |
+| Agent | several incl fee | none | id = {{entryId}} | One entry with that id | 200 |
+| Merchant | one entry | none | transactionId = {{mpTxnPartial}} | That transaction's merchant entries | 200 |
+| Merchant | one entry | asc | none | One entry | 200 |
+| Merchant | several incl fee | desc | balanceAfter = {{entryBalanceAfter}} | Matching entries only | 200 |
+| Merchant | several incl fee | desc | createdAt = {{entryCreatedAt}} | Matching entries, newest first | 200 |
+| Customer | none | none | amount = 1000 | Empty array | 200 |
+| Customer | several incl fee | none | none | All own entries, newest first, balance chain holds | 200 |
+| Customer | several incl fee | none | kind = fee | Fee entries only | 200 |
+| Customer | refund/reversal | none | id = {{refundEntryId}} | One entry | 200 |
+| Customer | refund/reversal | none | transactionId = {{refundId1}} | Refund entries for that transaction | 200 |
+| Customer | refund/reversal | none | direction = credit | Credit entries only | 200 |
+| Customer | refund/reversal | none | balanceAfter = {{entryBalanceAfter}} | Matching entries | 200 |
+| Customer | refund/reversal | none | createdAt = {{entryCreatedAt}} | Matching entries | 200 |
+| Customer | not applicable | sideways | not applicable | "sort_by must be asc or desc" | 400 |
+| Customer | not applicable | not applicable | kind, no value | "filter_field and filter_value must be provided together" | 400 |
+| Customer | not applicable | not applicable | debit, no field | Same message | 400 |
+| Customer | not applicable | not applicable | nonsense = x | Error lists the allowed fields | 400 |
+| Admin | not applicable | not applicable | not applicable | "Admin accounts do not have a wallet" | 403 |
+| No token | not applicable | not applicable | not applicable | "Missing token" | 401 |
+
 ## 2. Test Cases
 
 ### 2.1 /auth/register
