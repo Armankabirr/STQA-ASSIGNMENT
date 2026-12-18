@@ -628,6 +628,40 @@ Valid combinations were reduced with pairwise (CIT) to 32 cases. The 6 invalid v
 | Admin | not applicable | not applicable | not applicable | "Admin accounts do not have a wallet" | 403 |
 | No token | not applicable | not applicable | not applicable | "Missing token" | 401 |
 
+---
+
+### 1.17 POST /admin/users/:id/status
+
+Choices:
+
+| Choice | Values |
+|---|---|
+| 1. Caller | admin, customer, agent, merchant, no token |
+| 2. Target account | active customer, suspended customer, active agent, suspended agent, active merchant, suspended merchant, seeded admin, unknown user ID |
+| 3. Requested status | suspended, active, banned (invalid), missing |
+
+| Choice 1: Caller | Choice 2: Target account | Choice 3: Requested status | Expected Response | Expected Status |
+|---|---|---|---|---|
+| Admin (loginAdminToken) | Active customer A | suspended | User object with status suspended | 200 |
+| Admin (loginAdminToken) | Suspended customer A | active | User object with status active | 200 |
+| Admin (loginAdminToken) | Suspended customer B | suspended | "User is already suspended" | 409 |
+| Admin (loginAdminToken) | Active customer A | active | "User is already active" | 409 |
+| Admin (loginAdminToken) | Active agent | suspended | User object with status suspended | 200 |
+| Admin (loginAdminToken) | Suspended agent | active | User object with status active | 200 |
+| Admin (loginAdminToken) | Active merchant | suspended | User object with status suspended | 200 |
+| Admin (loginAdminToken) | Suspended merchant | active | User object with status active | 200 |
+| Admin (loginAdminToken) | Seeded admin account | suspended | "Admin accounts cannot be suspended" | 400 |
+| Admin (loginAdminToken) | Seeded admin account | active | Spec doesn't define this: 409 "User is already active" or 400 "Admin accounts cannot be suspended" | Pending |
+| Admin (loginAdminToken) | Active customer A | banned | "status must be one of active, suspended" | 400 |
+| Admin (loginAdminToken) | Active customer A | (missing) | "status must be one of active, suspended" (spec doesn't define this case) | 400 |
+| Admin (loginAdminToken) | Random valid UUID, not in database | suspended | "User not found" | 404 |
+| Customer (customerAToken) | Active customer B | suspended | "Only admin accounts can perform this action" | 403 |
+| Agent (agentToken) | Active customer B | suspended | "Only admin accounts can perform this action" | 403 |
+| Merchant (merchantToken) | Active customer B | suspended | "Only admin accounts can perform this action" | 403 |
+| No token | Active customer B | suspended | "Missing token" | 401 |
+
+---
+
 ## 2. Test Cases
 
 ### 2.1 /auth/register
@@ -1072,6 +1106,30 @@ Valid combinations were reduced with pairwise (CIT) to 32 cases. The 6 invalid v
 | 36 | Invalid filter field | GET /wallet/statement | Customer token | `?filter_field=nonsense&filter_value=x` | 400, lists allowed fields | 400 | Pass  |
 | 37 | Admin caller | GET /wallet/statement | Admin token | `/wallet/statement` | 403, "Admin accounts do not have a wallet" | 403 | Pass  |
 | 38 | No token | GET /wallet/statement | None | `/wallet/statement`, no Authorization header | 401, "Missing token" | 401 | Pass  |
+
+---
+
+### 2.17 POST /admin/users/:id/status
+
+| ID | Short Title | Endpoint | Pre-conditions | Steps | Expected Status Code + Result | Actual Status Code + Result | Verdict |
+|---|---|---|---|---|---|---|---|
+| 454fab | Suspend an active customer | POST /admin/users/:id/status | Customer A active | Admin sends `{ "status": "suspended" }` | 200, User object with status suspended | 200 | Pass  |
+| e97797 | Re-activate that customer | POST /admin/users/:id/status | Customer A suspended | Admin sends `{ "status": "active" }` | 200, User object with status active | 200 | Pass  |
+| a9a684 | Suspend an already suspended customer | POST /admin/users/:id/status | Customer B suspended | Admin sends `{ "status": "suspended" }` | 409, "User is already suspended" | 409, "User is already suspended" | Pass |
+| 299a06 | Activate an already active customer | POST /admin/users/:id/status | Customer A active | Admin sends `{ "status": "active" }` | 409, "User is already active" | 409, "User is already active" | Pass |
+| 3fdae0 | Suspend an active agent | POST /admin/users/:id/status | Agent active | Admin sends `{ "status": "suspended" }` | 200, User object with status suspended | 200 | Pass |
+| 7d2d4c | Re-activate the agent | POST /admin/users/:id/status | Agent suspended | Admin sends `{ "status": "active" }` | 200, User object with status active | 200 | Pass |
+| 199971 | Suspend an active merchant | POST /admin/users/:id/status | Merchant active | Admin sends `{ "status": "suspended" }` | 200, User object with status suspended | 200 | Pass  |
+| 8c70e1 | Re-activate the merchant | POST /admin/users/:id/status | Merchant suspended | Admin sends `{ "status": "active" }` | 200, User object with status active | 200 | Pass  |
+| 0ac75d | Suspend the seeded admin | POST /admin/users/:id/status | Seeded admin account | Admin sends `{ "status": "suspended" }` | 400, "Admin accounts cannot be suspended" | 400, "Admin accounts cannot be suspended" | Pass |
+| 37466d | Activate the seeded admin | POST /admin/users/:id/status | Seeded admin account active | Admin sends `{ "status": "active" }` | Spec doesn't define this case: 409 "User is already active" or 400 "Admin accounts cannot be suspended" | 400, "Admin accounts cannot be suspended" | pass |
+| e25c41 | Invalid status value | POST /admin/users/:id/status | Customer A | Admin sends `{ "status": "banned" }` | 400, "status must be one of active, suspended" | 400, "status must be one of active, suspended" | Pass |
+| 2a9013 | Missing status field | POST /admin/users/:id/status | Customer A | Admin sends `{}` | 400, same message (spec doesn't define this case) | 400, "status must be one of active, suspended" | Pass  |
+| af8c6c | Unknown user ID | POST /admin/users/:id/status | Random valid UUID not in database | Admin sends `{ "status": "suspended" }` | 404, "User not found" | 404, "User not found" | Pass |
+| 685850 | Customer caller | POST /admin/users/:id/status | Customer B active | Customer A token sends `{ "status": "suspended" }` | 403, "Only admin accounts can perform this action" | 200 | Fail  |
+| c163d9 | Agent caller | POST /admin/users/:id/status | Customer B active | Agent token sends `{ "status": "suspended" }` | 403, same message | 200 | Fail  |
+| 59aa40 | Merchant caller | POST /admin/users/:id/status | Customer B active | Merchant token sends `{ "status": "suspended" }` | 403, same message | 200 | Fail  |
+| b9e84e | No token | POST /admin/users/:id/status | Customer B active | Request with no Authorization header | 401, "Missing token" | 401, "Missing token" | Pass |
 
 ## 3. Defect Reports
 
@@ -1549,6 +1607,28 @@ No defects are found form `GET /wallet`
 
 ### 3.16 GET /wallet/statement
 No defects are found form `GET /wallet/statement`
+
+---
+
+### 3.17 POST /admin/users/:id/status
+
+#### Defect 685850
+
+| Field | Details |
+|---|---|
+| **ID** | 685850 *(last 6 characters of `_lab.requestId`)* |
+| **Title** | Non-admin users can suspend other accounts |
+| **Severity** | High (privilege escalation: any customer, agent or merchant can suspend any account) |
+| **Test Case No.** | 685850, c163d9, 59aa40 |
+| **Flag** | Security. The role check on this endpoint is missing or not applied |
+
+**Steps to Reproduce**
+1. Log in as a customer, then send `POST /admin/users/{{customerBUserId}}/status` with body `{ "status": "suspended" }` using the customer's token.
+2. Repeat with an agent token and a merchant token.
+
+**Expected:** 403 `Only admin accounts can perform this action`, with customer B's status unchanged.
+
+**Actual:** 200 OK. Customer B's account is changed to suspended for each caller.
 
 ---
 
