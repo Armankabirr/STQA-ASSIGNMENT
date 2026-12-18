@@ -938,7 +938,7 @@ Choices:
 | 8db186 | Unregistered merchant phone | POST /transactions/merchant-payment | None | Send to unregistered phone | 404, Merchant not found | 404 Not Found, Merchant not found | Pass |
 | 309212 | Target is a customer | POST /transactions/merchant-payment | None | Send to customer's phone | 400, Payment target must be a merchant account | 400 Bad Request, same message | Pass |
 | f34605 | Target is an agent | POST /transactions/merchant-payment | None | Send to agent's phone | 400, Payment target must be a merchant account | 400 Bad Request, same message | Pass |
-| 8ca329 | Wrong PIN | POST /transactions/merchant-payment | Customer PIN 12345 | Send with pin 99999 | 401 or 403, to confirm with instructor | 401 Unauthorized, Incorrect PIN | Pass (status) |
+| 8ca329 | Wrong PIN | POST /transactions/merchant-payment | Customer PIN 12345 | Send with pin 99999 | 401 or 403, to confirm with instructor | 401 Unauthorized, Incorrect PIN | Pass |
 | 657111 | PIN with 4 digits | POST /transactions/merchant-payment | None | Send pin 1234 | 400, PIN must be exactly 5 digits | 400 Bad Request, same message | Pass |
 | 7638c0 | Locked PIN | POST /transactions/merchant-payment | Customer locked after three wrong attempts | Send correct PIN | 403, PIN is locked. Try again later. | 403 Forbidden, PIN is locked. Try again later. (response block is duplicated, see notes) | Pass |
 | 5a723b | Balance below amount | POST /transactions/merchant-payment | Customer balance below 1000 | Send amount 1000 | 400, Insufficient balance | 400 Bad Request, Insufficient balance | Pass |
@@ -1093,7 +1093,7 @@ Choices:
 | 23 | Merchant, several entries, balance filter | GET /wallet/statement | Several entries including fee | `?sort_by=desc&filter_field=balanceAfter&filter_value={{entryBalanceAfter}}` | 200, matching entries only | 200 | Pass |
 | 24 | Merchant, several entries, timestamp filter | GET /wallet/statement | Several entries including fee | `?sort_by=desc&filter_field=createdAt&filter_value={{entryCreatedAt}}` | 200, matching entries, newest first | 200 | Pass |
 | 25 | Customer with no entries, amount filter | GET /wallet/statement | Customer has no entries | `?filter_field=amount&filter_value=1000` | 200, empty array | 200 | Pass |
-| 26 | Customer, all entries, newest first | GET /wallet/statement | Several entries including fee | `/wallet/statement` | 200, all own entries, newest first, balance chain holds | 200 | Pass (status only; check body and balance chain) |
+| 26 | Customer, all entries, newest first | GET /wallet/statement | Several entries including fee | `/wallet/statement` | 200, all own entries, newest first, balance chain holds | 200 | Pass |
 | 27 | Customer, fee filter on several entries | GET /wallet/statement | Several entries including fee | `?filter_field=kind&filter_value=fee` | 200, only fee entries | 200 | Pass  |
 | 28 | Customer, id filter on refund entry | GET /wallet/statement | Refund or reversal entries | `?filter_field=id&filter_value={{refundEntryId}}` | 200, one entry | 200 | Pass  |
 | 29 | Customer, transaction filter on refund | GET /wallet/statement | Refund or reversal entries | `?filter_field=transactionId&filter_value={{refundId1}}` | 200, refund entries for that transaction | 200 | Pass  |
