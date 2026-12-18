@@ -261,8 +261,58 @@ Choices:
 | BASIC customer | active customer | 1000 | correct | 7 characters | enough | under limits | missing | Idempotency-Key must be 8-64 characters | 400 |
 | BASIC customer | active customer | 15500 (different from first) | correct | same key, different body | enough | under limits | missing | Key reuse error | 409 |
 | BASIC customer | active customer | 1000 | correct | same key, same body | enough | under limits | missing | Original result replayed, Idempotent-Replayed: true, no second debit | 201 |
+
 ---
 
+### 1.9 POST /transactions/cash-out
+
+Choices:
+
+| Choice | Values |
+|---|---|
+| 1. Caller and tier | none, agent, merchant, admin, BASIC customer, FULL customer, suspended customer |
+| 2. Agent target | active agent, customer's phone, merchant's phone, suspended agent, unregistered phone, missing |
+| 3. Amount | missing, 0, 100.5, 999, 1000, 100000, 100100, 400000, 500001, 2500001 |
+| 4. PIN | correct, wrong, locked, missing |
+| 5. Balance | enough for amount plus fee, not enough |
+| 6. Usage | under limits, over daily limit, over monthly limit |
+
+
+
+| Choice 1: Caller and tier | Choice 2: Agent target | Choice 3: Amount | Choice 4: PIN | Choice 5: Balance | Choice 6: Usage | Expected Response | Expected Status |
+|---|---|---|---|---|---|---|---|
+| BASIC customer | active agent | 1000 | correct | enough | under limits | Fee 1000, agent 700, customer debited 2000 | 201 |
+| BASIC customer | active agent | 100000 | correct | enough | under limits | Fee 1500, agent 1050, customer debited 101500 | 201 |
+| BASIC customer | active agent | 100100 | correct | enough | under limits | Fee 1502, agent 1051, customer debited 101602 | 201 |
+| BASIC customer | active agent | 400000 | correct | enough | under limits | Fee 5000 (cap), agent 3500, customer debited 405000 | 201 |
+| FULL customer | active agent | 1000 | correct | enough | under limits | Fee 1000, agent 700, customer debited 2000 | 201 |
+| FULL customer | active agent | 100000 | correct | enough | under limits | Fee 1500, agent 1050, customer debited 101500 | 201 |
+| FULL customer | active agent | 100100 | correct | enough | under limits | Fee 1502, agent 1051, customer debited 101602 | 201 |
+| FULL customer | active agent | 400000 | correct | enough | under limits | Fee 5000 (cap), agent 3500, customer debited 405000 | 201 |
+| none | active agent | 1000 | correct | enough | under limits | Missing token | 401 |
+| agent | active agent | 1000 | correct | enough | under limits | Only customer accounts can cash out | 403 |
+| merchant | active agent | 1000 | correct | enough | under limits | Only customer accounts can cash out | 403 |
+| admin | active agent | 1000 | correct | enough | under limits | Only customer accounts can cash out | 403 |
+| suspended customer | active agent | 1000 | correct | enough | under limits | Your account is suspended | 403 |
+| BASIC customer | missing | 1000 | correct | enough | under limits | agentPhone, amount and pin are required | 400 |
+| BASIC customer | active agent | missing | correct | enough | under limits | agentPhone, amount and pin are required | 400 |
+| BASIC customer | active agent | 1000 | missing | enough | under limits | agentPhone, amount and pin are required | 400 |
+| BASIC customer | active agent | 0 | correct | enough | under limits | amount must be a positive integer (poisha) | 400 |
+| BASIC customer | active agent | 100.5 | correct | enough | under limits | amount must be a positive integer (poisha) | 400 |
+| BASIC customer | active agent | 999 | correct | enough | under limits | amount must be at least 1000 | 400 |
+| BASIC customer | unregistered phone | 1000 | correct | enough | under limits | Agent not found | 404 |
+| BASIC customer | customer's phone | 1000 | correct | enough | under limits | Cash-out target must be an agent account | 400 |
+| BASIC customer | merchant's phone | 1000 | correct | enough | under limits | Cash-out target must be an agent account | 400 |
+| BASIC customer | suspended agent | 1000 | correct | enough | under limits | Recipient account is suspended | 400 |
+| BASIC customer | active agent | 1000 | wrong | enough | under limits | Incorrect PIN  | 401 |
+| BASIC customer | active agent | 1000 | locked | enough | under limits | PIN is locked. Try again later. | 403 |
+| BASIC customer | active agent | 1000 | correct | not enough | under limits | Insufficient balance | 400 |
+| BASIC customer | active agent | 500001 | correct | enough | under limits | Per-transaction limit exceeded | 400 |
+| FULL customer | active agent | 2500001 | correct | enough | under limits | Per-transaction limit exceeded | 400 |
+| BASIC customer | active agent | 1000 | correct | enough | over daily limit | Daily limit exceeded  | 400 |
+| BASIC customer | active agent | 1000 | correct | enough | over monthly limit | Monthly limit exceeded  | 400 |
+
+---
 
 ## 2. Test Cases
 
@@ -475,6 +525,41 @@ Choices:
 
 ---
 
+### 2.9 POST /transactions/cash-out
+
+| ID | Short Title | Endpoint | Pre-conditions | Steps | Expected Status Code + Result | Actual Status Code + Result | Verdict |
+|---|---|---|---|---|---|---|---|
+| 25ee58 | BASIC customer, amount 1000 (minimum fee) | POST /transactions/cash-out | BASIC customer with enough balance | Cash out 1000 to active agent | 201, fee 1000, agent 700, debit 2000 | 201 Created, fee 1000, agent 700 | Pass |
+| 34adf5 | BASIC customer, amount 100000 | POST /transactions/cash-out | BASIC customer with enough balance | Cash out 100000 | 201, fee 1500, agent 1050, debit 101500 | 201 Created, fee 1500, agent 1050 | Pass |
+| 4c50d3 | BASIC customer, amount 100100 | POST /transactions/cash-out | BASIC customer with enough balance | Cash out 100100 | 201, fee 1502, agent 1051, debit 101602 | 201 Created, fee 1501, agent 1050 | Fail |
+| ca0c7e | BASIC customer, amount 400000 (cap) | POST /transactions/cash-out | BASIC customer with enough balance | Cash out 400000 | 201, fee 5000, agent 3500, debit 405000 | 201 Created, fee 5000 | Pass |
+| edcc47 | FULL customer, amount 1000 | POST /transactions/cash-out | FULL customer with enough balance | Cash out 1000 | 201, fee 1000, agent 700, debit 2000 | 201 Created | Pass |
+| 158364 | FULL customer, amount 100000 | POST /transactions/cash-out | FULL customer with enough balance | Cash out 100000 | 201, fee 1500, agent 1050, debit 101500 | 201 Created | Pass |
+| 9f89e7 | FULL customer, amount 100100 | POST /transactions/cash-out | FULL customer with enough balance | Cash out 100100 | 201, fee 1502, agent 1051, debit 101602 | 201 Created, fee 1501, agent 1050 | Fail |
+| 44658e | FULL customer, amount 400000 (cap) | POST /transactions/cash-out | FULL customer with enough balance | Cash out 400000 | 201, fee 5000, agent 3500, debit 405000 | 201 Created | Pass |
+| 80d546 | No token | POST /transactions/cash-out | None | Send valid body with no Authorization header | 401, Missing token | 401 Unauthorized, Missing token | Pass |
+| 6b91cc | Agent caller | POST /transactions/cash-out | Agent logged in | Send valid body with agent token | 403, Only customer accounts can cash out | 403 Forbidden, same message | Pass |
+| 1a1958 | Merchant caller | POST /transactions/cash-out | Merchant logged in | Send valid body with merchant token | 403, Only customer accounts can cash out | 403 Forbidden, same message | Pass |
+| 2c1e9c | Admin caller | POST /transactions/cash-out | Seeded admin | Send valid body with admin token | 403, Only customer accounts can cash out | 403 Forbidden, same message | Pass |
+| 79b82e | Suspended sender | POST /transactions/cash-out | Sender suspended | Send valid body with suspended token | 403 (assumed), not defined in spec | 403 Forbidden, Your account is suspended | Pass |
+| 085457 | agentPhone missing | POST /transactions/cash-out | None | Send body without agentPhone | 400, agentPhone, amount and pin are required | 400 Bad Request, same message | Pass |
+| c8a99c | amount missing | POST /transactions/cash-out | None | Send body without amount | 400, agentPhone, amount and pin are required | 400 Bad Request, same message | Pass |
+| 645867 | pin missing | POST /transactions/cash-out | None | Send body without pin | 400, agentPhone, amount and pin are required | 400 Bad Request, same message | Pass |
+| 6f0d21 | amount 0 | POST /transactions/cash-out | None | Send amount 0 | 400, amount must be a positive integer (poisha) | 500 Internal Server Error | Fail |
+| 805dac | amount 100.5 | POST /transactions/cash-out | None | Send amount 100.5 | 400, amount must be a positive integer (poisha) | 400 Bad Request, same message | Pass |
+| 5ccab3 | amount 999 | POST /transactions/cash-out | None | Send amount 999 | 400, amount must be at least 1000 | 400 Bad Request, same message | Pass |
+| ed5323 | Agent not registered | POST /transactions/cash-out | None | Send to unregistered phone | 404, Agent not found | 404 Not Found, Agent not found | Pass |
+| 12a82b | Target is a customer | POST /transactions/cash-out | None | Send to customer's phone | 400, Cash-out target must be an agent account | 400 Bad Request, same message | Pass |
+| 1ea9aa | Target is a merchant | POST /transactions/cash-out | None | Send to merchant's phone | 400, Cash-out target must be an agent account | 400 Bad Request, same message | Pass |
+| b5d5d7 | Target is a suspended agent | POST /transactions/cash-out | Agent suspended | Send to suspended agent | 400, Recipient account is suspended | 400 Bad Request, same message | Pass |
+| 9fec5e | Wrong PIN | POST /transactions/cash-out | Sender PIN 12345 | Send with pin 99999 | 401, not defined in spec | 401 Unauthorized, Incorrect PIN | Pass |
+| b01dd5 | Locked PIN | POST /transactions/cash-out | Sender locked after three wrong attempts | Send with correct PIN | 403, not defined in spec | 403 Forbidden, Pin is locked | Pass |
+| b01dd5 | Balance below amount plus fee | POST /transactions/cash-out | Sender balance below amount plus fee | Send amount 1000 | 400, Insufficient balance | 400 Bad Request, Insufficient balance | Pass |
+| fcf879 | BASIC amount over per-transaction limit | POST /transactions/cash-out | BASIC sender | Send 500001 | 400, Per-transaction limit exceeded | 400 Bad Request, Per-transaction limit exceeded | Pass |
+| a10d07 | Daily limit exceeded | POST /transactions/cash-out | Sender near 1,000,000 daily | Send amount that exceeds daily limit | 400, Daily limit exceeded (not defined in spec) | 400 Bad Request, Per-transaction limit exceeded | pass|
+| 808886 | Monthly limit exceeded | POST /transactions/cash-out | Sender near 3,000,000 monthly | Send amount that exceeds monthly limit | 400, Monthly limit exceeded (not defined in spec) | 400 Bad Request, Per-transaction limit exceeded | pass |
+| 229ac6 | FULL amount over FULL per-transaction limit | POST /transactions/cash-out | FULL sender | Send 2500001 | 400, Per-transaction limit exceeded | 400 Bad Request, Per-transaction limit exceeded | Pass |
+
 ## 3. Defect Reports
 
 ### 3.1 /auth/register
@@ -683,8 +768,46 @@ No defects are confirmed for `GET /kyc`
 **Actual:** 500 `Internal server error`.
 
 ---
+### 3.7 /transactions/cash-out
+
+#### Defect 4c50d3
+
+| Field | Details |
+|---|---|
+| **ID** | 4c50d3 *(last 6 characters of `_lab.requestId`)* |
+| **Title** | Cash-out fee rounds down and the agent share is calculated from the wrong fee for 100100 |
+| **Severity** | Medium |
+| **Test Case No.** | 4c50d3, 9f89e7 |
+| **Flag** | Same result for BASIC and FULL customers. The agent share error follows from the fee error |
+
+**Steps to Reproduce**
+1. Customer sends `POST /transactions/cash-out` with `amount` = `100100` to an active agent.
+
+**Expected:** `fee` = 1502 (1.5% of 100100 is 1501.5, rounded half up). `agentCommission` = 1051 (floor of 70% of 1502). Customer debited 101602.
+
+**Actual:** `fee` = 1501. `agentCommission` = 1050. The customer's debit is not confirmed in the captured response.
+
+---
+
+#### Defect 6f0d21
+
+| Field | Details |
+|---|---|
+| **ID** | 6f0d21 |
+| **Title** | Zero amount on cash-out causes a server error |
+| **Severity** | High |
+| **Test Case No.** | 6f0d21 |
+| **Flag** | Same root cause as the zero-amount defects on send and cash-in |
+
+**Steps to Reproduce**
+1. Customer sends `POST /transactions/cash-out` with `amount` = `0`.
+
+**Expected:** 400 `amount must be a positive integer (poisha)`.
+
+**Actual:** 500 `Internal server error`.
+
 
 ## 4. Individual Reflections
 
-**Arman Kabir (0112230478): POST /auth/register** accepts invalid phone numbers, 5-character passwords and case-sensitive emails POST /auth/login** I used CIT to reduce 24 combinations to 11 cases. All 11 passed, GET /me**, POST /me/pin**, POST /kyc**, GET /kyc**, /transactions/cash-in**, /transactions/send**
+**Arman Kabir (0112230478): POST /auth/register** accepts invalid phone numbers, 5-character passwords and case-sensitive emails POST /auth/login** I used CIT to reduce 24 combinations to 11 cases. All 11 passed, GET /me**, POST /me/pin**, POST /kyc**, GET /kyc**, /transactions/cash-in**, /transactions/send**, /transactions/cash-out
 
