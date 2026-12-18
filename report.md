@@ -1288,7 +1288,7 @@ No defects are confirmed for `GET /kyc`
 
 ### 3.13 GET /transactions/:id
 
-### Defect bc8599
+#### Defect bc8599
 
 | Field | Details |
 |---|---|
@@ -1329,7 +1329,7 @@ No defects are confirmed for `GET /kyc`
 
 ### 3.14 GET /transactions/:id/timeline
 
-### Defect f1f0cf
+#### Defect f1f0cf
 
 | Field | Details |
 |---|---|
@@ -1349,5 +1349,5 @@ No defects are confirmed for `GET /kyc`
 
 ## 4. Individual Reflections
 
-**Arman Kabir (0112230478): POST /auth/register** accepts invalid phone numbers, 5-character passwords and case-sensitive emails POST /auth/login** I used CIT to reduce 24 combinations to 11 cases. All 11 passed, GET /me**, POST /me/pin**, POST /kyc**, GET /kyc**, /transactions/cash-in**, /transactions/send**, /transactions/cash-out**, POST /transactions/merchant-payment, POST /transactions/:id/refund**, GET /transactions**, GET /transactions/:id
+**Arman Kabir (0112230478): POST /auth/register** accepts invalid phone numbers, 5-character passwords and case-sensitive emails POST /auth/login** I used CIT to reduce 24 combinations to 11 cases. All 11 passed, GET /me**, POST /me/pin**, POST /kyc**, GET /kyc**, /transactions/cash-in**, /transactions/send**, /transactions/cash-out**, POST /transactions/merchant-payment, POST /transactions/:id/refund**, GET /transactions**, GET /transactions/:id, GET /transactions/:id/timeline
 
