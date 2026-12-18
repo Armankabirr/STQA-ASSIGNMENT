@@ -267,8 +267,5 @@ No defects were confirmed for `POST /me/pin`.
 
 ## 4. Individual Reflections
 
-**Arman Kabir (0112230478): POST /auth/register** accepts invalid phone numbers, 5-character passwords and case-sensitive emails
-                            POST /auth/login** I used CIT to reduce 24 combinations to 11 cases. All 11 passed,
-                            GET /me**
-                            POST /me/pin**
+**Arman Kabir (0112230478): POST /auth/register** accepts invalid phone numbers, 5-character passwords and case-sensitive emails POST /auth/login** I used CIT to reduce 24 combinations to 11 cases. All 11 passed, GET /me**, POST /me/pin**
 
