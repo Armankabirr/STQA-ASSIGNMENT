@@ -30,9 +30,33 @@ Choices and representative values:
 | Phone or email already in use | Other fields valid | Existing fixture user | Phone/Email already in use | 409 |
 
 ---
+### 1.2 POST /auth/login
+
+Choices and representative values:
+
+| Choice | Values |
+|---|---|
+| Email | customer email , admin email, unknown email, missing |
+| Password | correct for that account, wrong, missing |
+| Account status | active, suspended (customers only, admins can't suspended) |
+
+Before CIT there are 24 combinations (4 × 3 × 2). After CIT there are 12. Admin accounts can't be suspended, so the admin case is removed, leaving 11 cases.
+
+| Choice 1 | Choice 2 | Preconditions | Expected Response | Expected Status |
+|---|---|---|---|---|
+| Customer, correct password | Active or suspended | Customer exists | Token returned | 200 |
+| Admin, correct password | Active | Seeded admin exists | Token returned | 200 |
+| Unknown email | Correct password | None | Invalid credentials | 401 |
+| Customer, wrong password | Active | Customer exists | Invalid credentials | 401 |
+| Email or password missing | Other field valid | None | email and password are required | 400 |
+| Customer email with admin password | None | Customer and admin exist | Invalid credentials | 401 |
+
+---
 
 
 ## 2. Test Cases
+
+### 2.1 /auth/register
 
 | ID | Short Title | Endpoint | Pre-conditions | Steps | Expected Status Code + Result | Actual Status Code + Result | Verdict |
 |---|---|---|---|---|---|---|---|
@@ -64,8 +88,27 @@ Choices and representative values:
 
 ---
 
+### 2.2 POST /auth/login
+
+| ID | Short Title | Endpoint | Pre-conditions | Steps | Expected Status Code + Result | Actual Status Code + Result | Verdict |
+|---|---|---|---|---|---|---|---|
+| ec6cdb | Active customer logs in | POST /auth/login | Active customer exists | Send customer email and correct password | 200, token returned | 200 OK, token returned | Pass |
+| 83b1ca | Suspended customer logs in | POST /auth/login | Customer suspended via the suspend endpoint | Send customer email and correct password | 200, token returned (suspended users can log in) | 200 OK, token returned | Pass |
+| cf5ea6 | Admin logs in | POST /auth/login | Seeded admin exists | Send admin email and correct password | 200, token returned | 200 OK, token returned | Pass |
+| 83c331 | Unknown email rejected | POST /auth/login | None | Send nobody@stqa.test with a customer password | 401, Invalid credentials | 401 Unauthorized, Invalid credentials | Pass |
+| 95f007 | Wrong password rejected | POST /auth/login | Active customer exists | Send customer email with a wrong password | 401, Invalid credentials | 401 Unauthorized, Invalid credentials | Pass |
+| 6376d7 | Email missing rejected | POST /auth/login | None | Send body without email | 400, email and password are required | 400 Bad Request, same message | Pass |
+| 1a5947 | Password missing rejected | POST /auth/login | None | Send body without password | 400, email and password are required | 400 Bad Request, same message | Pass |
+| 3c62ff | Email and password missing rejected | POST /auth/login | None | Send empty body | 400, email and password are required | 400 Bad Request, same message | Pass |
+| 2891c9 | Admin email with wrong password rejected | POST /auth/login | Seeded admin exists | Send admin email with a wrong password | 401, Invalid credentials | 401 Unauthorized, Invalid credentials | Pass |
+| 9694cd | Customer email with admin password rejected | POST /auth/login | Customer and admin exist | Send customer email with the admin's password | 401, Invalid credentials | 401 Unauthorized, Invalid credentials | Pass |
+| 3f8160 | Suspended customer with wrong password rejected | POST /auth/login | Customer suspended | Send suspended customer email with a wrong password | 401, Invalid credentials | 401 Unauthorized, Invalid credentials | Pass |
+
+---
+
 ## 3. Defect Reports
 
+### 3.1 /auth/register
 
 #### Defect faa129
 
@@ -123,50 +166,8 @@ Choices and representative values:
 **Actual:** 201 Created. The account is created with a 5-character password.
 
 ---
-## 1. Test Plan
 
-### 1.2 POST /auth/login
-
-Choices and representative values:
-
-| Choice | Values |
-|---|---|
-| Email | customer email , admin email, unknown email, missing |
-| Password | correct for that account, wrong, missing |
-| Account status | active, suspended (customers only, admins can't suspended) |
-
-Before CIT there are 24 combinations (4 × 3 × 2). After CIT there are 12. Admin accounts can't be suspended, so the admin case is removed, leaving 11 cases.
-
-| Choice 1 | Choice 2 | Preconditions | Expected Response | Expected Status |
-|---|---|---|---|---|
-| Customer, correct password | Active or suspended | Customer exists | Token returned | 200 |
-| Admin, correct password | Active | Seeded admin exists | Token returned | 200 |
-| Unknown email | Correct password | None | Invalid credentials | 401 |
-| Customer, wrong password | Active | Customer exists | Invalid credentials | 401 |
-| Email or password missing | Other field valid | None | email and password are required | 400 |
-| Customer email with admin password | None | Customer and admin exist | Invalid credentials | 401 |
-
----
-
-## 2. Test Cases
-
-| ID | Short Title | Endpoint | Pre-conditions | Steps | Expected Status Code + Result | Actual Status Code + Result | Verdict |
-|---|---|---|---|---|---|---|---|
-| ec6cdb | Active customer logs in | POST /auth/login | Active customer exists | Send customer email and correct password | 200, token returned | 200 OK, token returned | Pass |
-| 83b1ca | Suspended customer logs in | POST /auth/login | Customer suspended via the suspend endpoint | Send customer email and correct password | 200, token returned (suspended users can log in) | 200 OK, token returned | Pass |
-| cf5ea6 | Admin logs in | POST /auth/login | Seeded admin exists | Send admin email and correct password | 200, token returned | 200 OK, token returned | Pass |
-| 83c331 | Unknown email rejected | POST /auth/login | None | Send nobody@stqa.test with a customer password | 401, Invalid credentials | 401 Unauthorized, Invalid credentials | Pass |
-| 95f007 | Wrong password rejected | POST /auth/login | Active customer exists | Send customer email with a wrong password | 401, Invalid credentials | 401 Unauthorized, Invalid credentials | Pass |
-| 6376d7 | Email missing rejected | POST /auth/login | None | Send body without email | 400, email and password are required | 400 Bad Request, same message | Pass |
-| 1a5947 | Password missing rejected | POST /auth/login | None | Send body without password | 400, email and password are required | 400 Bad Request, same message | Pass |
-| 3c62ff | Email and password missing rejected | POST /auth/login | None | Send empty body | 400, email and password are required | 400 Bad Request, same message | Pass |
-| 2891c9 | Admin email with wrong password rejected | POST /auth/login | Seeded admin exists | Send admin email with a wrong password | 401, Invalid credentials | 401 Unauthorized, Invalid credentials | Pass |
-| 9694cd | Customer email with admin password rejected | POST /auth/login | Customer and admin exist | Send customer email with the admin's password | 401, Invalid credentials | 401 Unauthorized, Invalid credentials | Pass |
-| 3f8160 | Suspended customer with wrong password rejected | POST /auth/login | Customer suspended | Send suspended customer email with a wrong password | 401, Invalid credentials | 401 Unauthorized, Invalid credentials | Pass |
-
----
-
-## 3. Defect Reports
+### 2.2 POST /auth/login
 
 No defects were found for `/auth/login`.
 
