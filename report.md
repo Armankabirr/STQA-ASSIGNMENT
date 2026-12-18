@@ -159,6 +159,49 @@ Choices and representative values:
 
 ---
 
+### 1.7 POST /transactions/cash-in
+
+Choices and representative values:
+
+| Choice | Values |
+|---|---|
+| Caller | none, customer, merchant, admin, agent |
+| Agent float | enough for the amount, not enough (float 100) |
+| Target phone | active customer, suspended customer, agent's phone, merchant's phone, unregistered phone, missing |
+| Amount | missing, 0, -500, 1000.5, 999, 1000, 100100, above BASIC maximum balance, above FULL maximum balance, above float |
+| PIN | correct, wrong, locked |
+| Customer tier | BASIC, FULL (sets the maximum balance) |
+
+| Choice 1: Caller | Choice 2: Agent float | Choice 3: Target | Choice 4: Amount | Choice 5: PIN | Choice 6: Tier | Preconditions | Expected Response | Expected Status |
+|---|---|---|---|---|---|---|---|---|
+| agent | enough | active customer | 1000 | correct | BASIC | Agent with enough float | Cash-in completed, commission 5 | 201 |
+| agent | enough | active customer | 1000 | correct | FULL | Agent with enough float | Cash-in completed, commission 5 | 201 |
+| agent | enough | active customer | 100100 | correct | BASIC | Agent with enough float | Cash-in completed, commission 501 | 201 |
+| agent | enough | active customer | 100100 | correct | FULL | Agent with enough float | Cash-in completed, commission 501 | 201 |
+| customer | enough | active customer | 1000 | correct | BASIC | Customer logged in | Only agent accounts can perform cash-in | 403 |
+| merchant | enough | active customer | 1000 | correct | BASIC | Merchant logged in | Only agent accounts can perform cash-in | 403 |
+| admin | enough | active customer | 1000 | correct | BASIC | Seeded admin logged in | Only agent accounts can perform cash-in | 403 |
+| none | enough | active customer | 1000 | correct | BASIC | No token | Missing token | 401 |
+| agent | not enough (100) | active customer | 1000 | correct | BASIC | Float below amount | Insufficient balance | 400 |
+| agent | enough | suspended customer | 1000 | correct | BASIC | Customer suspended | Recipient account is suspended | 400 |
+| agent | enough | agent's phone | 1000 | correct | n/a | None | Cash-in target must be a customer account | 400 |
+| agent | enough | merchant's phone | 1000 | correct | n/a | None | Cash-in target must be a customer account | 400 |
+| agent | enough | unregistered phone | 1000 | correct | n/a | None | Customer not found | 404 |
+| agent | enough | missing | 1000 | correct | n/a | None | customerPhone, amount and pin are required | 400 |
+| agent | enough | active customer | missing | correct | BASIC | None | customerPhone, amount and pin are required | 400 |
+| agent | enough | active customer | 1000 | missing | BASIC | None | customerPhone, amount and pin are required | 400 |
+| agent | enough | active customer | 0 | correct | BASIC | None | amount must be a positive integer (poisha) | 400 |
+| agent | enough | active customer | -500 | correct | BASIC | None | amount must be a positive integer (poisha) | 400 |
+| agent | enough | active customer | 1000.5 | correct | BASIC | None | amount must be a positive integer (poisha) | 400 |
+| agent | enough | active customer | 999 | correct | BASIC | None | amount must be at least 1000 | 400 |
+| agent | enough | active customer | above BASIC maximum | correct | BASIC | Customer near BASIC maximum | Recipient wallet balance limit exceeded | 400 |
+| agent | enough | active customer | above FULL maximum | correct | FULL | Customer near FULL maximum | Recipient wallet balance limit exceeded | 400 |
+| agent | enough | active customer | 1000 | wrong | BASIC | Agent PIN 12345 | Incorrect PIN (not defined in spec) | 401 |
+| agent | enough | active customer | 1000 | locked | BASIC | Three wrong attempts | PIN is locked. Try again later. | 403 |
+| agent | enough | active customer | 1000 | correct | BASIC | Same Idempotency-Key, same body, after a success | Original result replayed, Idempotent-Replayed: true, no second debit | 201 |
+| agent | enough | active customer (different from first) | 5500 | correct | BASIC | Same Idempotency-Key, different body | Key reuse error | 409 |
+---
+
 ## 2. Test Cases
 
 ### 2.1 /auth/register
@@ -296,6 +339,36 @@ Choices and representative values:
 | ffb733 | Suspended customer | GET /kyc | Customer suspended | Send GET /kyc with loginSuspendedToken | Not defined in spec, record actual result | 404 Not Found | pass |
 
 ---
+### 2.7 POST /transactions/cash-in
+
+| ID | Short Title | Endpoint | Pre-conditions | Steps | Expected Status Code + Result | Actual Status Code + Result | Verdict |
+|---|---|---|---|---|---|---|---|
+| 1f62b2 | BASIC customer, amount 1000 | POST /transactions/cash-in | Agent with enough float, BASIC customer | Send 1000 to customer phone with agent token | 201, agentCommission 5 | 201 Created | Pass |
+| 672233 | BASIC customer, amount 100100 | POST /transactions/cash-in | Agent with enough float, BASIC customer | Send 100100 to customer phone with agent token | 201, agentCommission 501 | 201 Created, agentCommission 500 | Fail |
+| 790e32 | FULL customer, amount 1000 | POST /transactions/cash-in | Agent with enough float, FULL customer | Send 1000 to customer phone with agent token | 201, agentCommission 5 | 201 Created | Pass |
+| 66e5af | FULL customer, amount 100100 | POST /transactions/cash-in | Agent with enough float, FULL customer | Send 100100 to customer phone with agent token | 201, agentCommission 501 | 201 Created, agentCommission 500 | Fail |
+| 5a179d | No token | POST /transactions/cash-in | None | Send valid body with no Authorization header | 401, Missing token | 401 Unauthorized, Missing token | Pass |
+| d407b6 | Customer caller | POST /transactions/cash-in | Customer logged in | Send valid body with customer token | 403, Only agent accounts can perform cash-in | 403 Forbidden, same message | Pass |
+| d8c239 | Merchant caller | POST /transactions/cash-in | Merchant logged in | Send valid body with merchant token | 403, Only agent accounts can perform cash-in | 403 Forbidden, same message | Pass |
+| bae0e9 | Admin caller | POST /transactions/cash-in | Seeded admin | Send valid body with admin token | 403, Only agent accounts can perform cash-in | 403 Forbidden, same message | Pass |
+| e19ada | Agent float below amount | POST /transactions/cash-in | Agent float 100 | Send amount 1000 | 400, Insufficient balance | 400 Bad Request, Insufficient balance | Pass |
+| 7a82f3 | Suspended customer target | POST /transactions/cash-in | Customer suspended | Send valid amount to suspended customer | 400, Recipient account is suspended | 400 Bad Request, same message | Pass |
+| c999ef | Agent's phone as target | POST /transactions/cash-in | None | Send valid amount to agent's phone | 400, Cash-in target must be a customer account | 400 Bad Request, same message | Pass |
+| ca53a8 | Merchant's phone as target | POST /transactions/cash-in | None | Send valid amount to merchant's phone | 400, Cash-in target must be a customer account | 400 Bad Request, same message | Pass |
+| 30cd34 | Unregistered target phone | POST /transactions/cash-in | None | Send valid amount to unregistered phone | 404, Customer not found | 404 Not Found, Customer not found | Pass |
+| 547f45 | customerPhone missing | POST /transactions/cash-in | None | Send body without customerPhone | 400, customerPhone, amount and pin are required | 400 Bad Request, same message | Pass |
+| c20ae2 | amount missing | POST /transactions/cash-in | None | Send body without amount | 400, customerPhone, amount and pin are required | 400 Bad Request, same message | Pass |
+| b7ece9 | pin missing | POST /transactions/cash-in | None | Send body without pin | 400, customerPhone, amount and pin are required | 400 Bad Request, same message | Pass |
+| cbd584 | amount 0 | POST /transactions/cash-in | None | Send amount 0 | 400, amount must be a positive integer (poisha) | 500 Internal Server Error | Fail |
+| e9666d | amount -500 | POST /transactions/cash-in | None | Send amount -500 | 400, amount must be a positive integer (poisha) | 500 Internal Server Error | Fail |
+| c6f232 | amount 1000.5 | POST /transactions/cash-in | None | Send amount 1000.5 | 400, amount must be a positive integer (poisha) | 400 Bad Request, same message | Pass |
+| 6a1c88 | amount 999 | POST /transactions/cash-in | None | Send amount 999 | 400, amount must be at least 1000 | 400 Bad Request, same message | Pass |
+| d187cc | BASIC customer over maximum balance | POST /transactions/cash-in | BASIC customer near 2,500,000 | Send amount that exceeds the maximum | Not defined in spec, record actual result | 400, Recipient wallet balance limit exceeded | Pass |
+| 196be5 | FULL customer over maximum balance | POST /transactions/cash-in | FULL customer near 50,000,000 | Send amount that exceeds the maximum | 400, Recipient wallet balance limit exceeded | 400 Bad Request, same message | Pass |
+| b4347a | Wrong agent PIN | POST /transactions/cash-in | Agent PIN 12345 | Send valid body with pin 99999 | 401, not defined in spec | 401 Unauthorized, Incorrect PIN | Pass |
+| ebe16a | Locked agent PIN | POST /transactions/cash-in | Agent locked after three wrong attempts | Send valid body with correct PIN | 403, not defined in spec | 403 Forbidden, PIN is locked. Try again later. | Pass |
+| 9a805e | Same Idempotency-Key, same body | POST /transactions/cash-in | First request succeeded | Send the same request twice with the same key | 201, Idempotent-Replayed: true, same transaction id, no second debit | 201 Created, 5000 second debit | Fail |
+| c30662 | Same Idempotency-Key, different body | POST /transactions/cash-in | First request succeeded | Send a different amount and customer with the same key | 409, key reuse error | 201 Created, new transaction for 5500 | Fail |
 
 ## 3. Defect Reports
 
@@ -375,12 +448,99 @@ No defects were confirmed for `POST /me/pin`.
 
 ---
 
-### 3.4 POST /kyc
+### 3.5 POST /kyc
 No defects are confirmed for `POST /kyc`
+
+---
+
+### 3.6 GET /kyc
+No defects are confirmed for `GET /kyc`
+
+---
+
+### 3.7 /transactions/cash-in
+
+#### Defect 672233
+
+| Field | Details |
+|---|---|
+| **ID** | 672233|
+| **Title** | Cash-in commission rounds down instead of half up |
+| **Severity** | Medium |
+| **Test Case No.** | 672233, 66e5af |
+| **Flag** | Same result for BASIC and FULL customers |
+
+**Steps to Reproduce**
+1. Agent sends `POST /transactions/cash-in` with `amount` = `100100`.
+
+**Expected:** `agentCommission` = 501 (0.5% of 100100 is 500.5, rounded half up).
+
+**Actual:** `agentCommission` = 500.
+
+---
+
+#### Defect 672233 (ledger balances)
+
+| Field | Details |
+|---|---|
+| **ID** | 672233 |
+| **Title** | Cash-in ledger balanceAfter values shows balance before balance |
+| **Severity** | Medium |
+| **Test Case No.** | 672233, 66e5af |
+| **Flag** | Confirmed with `GET /wallet` |
+
+**Steps to Reproduce**
+1. Agent sends a 100100 cash-in to a customer.
+2. Read the `ledgerEntries` in the response.
+
+**Expected:** The customer's credit `balanceAfter` equals the customer's previous balance plus 100100. The agent's commission credit `balanceAfter` equals the agent's previous debit `balanceAfter` plus 500.
+
+**Actual:**
+- BASIC case: the customer's credit shows `balanceAfter` = 2000. The agent's commission credit shows 9897910, which is the debit `balanceAfter` (9998010) minus 100100.
+- FULL case: the customer's credit shows `balanceAfter` = 1000. The agent's commission credit shows 9598115, which is the debit `balanceAfter` (9698215) minus 100100.
+
+---
+
+#### Defect cbd584
+
+| Field | Details |
+|---|---|
+| **ID** | cbd584 |
+| **Title** | Zero and negative cash-in amounts cause a server error |
+| **Severity** | High |
+| **Test Case No.** | cbd584, e9666d |
+| **Flag** | Amount validation fails before the 400 check |
+
+**Steps to Reproduce**
+1. Agent sends `POST /transactions/cash-in` with `amount` = `0`, then with `amount` = `-500`.
+
+**Expected:** 400 `amount must be a positive integer (poisha)`.
+
+**Actual:** 500 `Internal server error` for both.
+
+---
+
+#### Defect c30662
+
+| Field | Details |
+|---|---|
+| **ID** | c30662 |
+| **Title** | Reusing an Idempotency-Key with a different body creates a new transaction |
+| **Severity** | High |
+| **Test Case No.** | c30662,9a805e |
+| **Flag** | Money moves a second time |
+
+**Steps to Reproduce**
+1. Agent sends a cash-in of 5000 to customer A with key K.
+2. Agent sends a cash-in of 5500 to customer B with the same key K.
+
+**Expected:** 409 (the key was already used for a different request).
+
+**Actual:** 201 Created. A second transaction for 5500 was created.
 
 ---
 
 ## 4. Individual Reflections
 
-**Arman Kabir (0112230478): POST /auth/register** accepts invalid phone numbers, 5-character passwords and case-sensitive emails POST /auth/login** I used CIT to reduce 24 combinations to 11 cases. All 11 passed, GET /me**, POST /me/pin**, POST /kyc**
+**Arman Kabir (0112230478): POST /auth/register** accepts invalid phone numbers, 5-character passwords and case-sensitive emails POST /auth/login** I used CIT to reduce 24 combinations to 11 cases. All 11 passed, GET /me**, POST /me/pin**, POST /kyc**, GET /kyc**, /transactions/cash-in**, 
 
