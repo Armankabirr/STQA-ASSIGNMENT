@@ -3,6 +3,7 @@
 **Section:** B
 **Project:** Wallet-Lite API
 **Submission date:** 18.12.2026
+**TEAM:** B10
 
 ## Team Members
 
