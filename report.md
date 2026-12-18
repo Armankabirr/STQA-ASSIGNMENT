@@ -914,26 +914,26 @@ Agents and merchants have no KYC state, so they're tested with usage only. Custo
 
 | ID | Short Title | Endpoint | Pre-conditions | Steps | Expected Status Code + Result | Actual Status Code + Result | Verdict |
 |---|---|---|---|---|---|---|---|
-| 002987 | Customer BASIC unverified, no usage | GET /wallet | Customer with BASIC/unverified, no usage | Send with custAToken | 200, balance, BASIC, unverified, limits and maxBalance as specified | 200 OK | Pass (body fields to confirm) |
-| 6dd5fe | Customer BASIC rejected, some usage | GET /wallet | Rejected KYC, usage 200000 / 800000 | Send with rejected customer token | 200, BASIC, rejected, usage 200000 / 800000 | 200 OK | Pass (body fields to confirm) |
-| 58f4f2 | Customer BASIC submitted, at daily limit | GET /wallet | Submitted KYC, dailyUsed 1000000 | Send with submitted customer token | 200, BASIC, submitted, dailyUsed 1000000 | 200 OK | Pass (body fields to confirm) |
-| 4f430b | Customer FULL verified, no usage | GET /wallet | KYC approved, no usage | Send with custBToken | 200, FULL, verified, FULL limits, usage 0 / 0 | 200 OK | Pass (body fields to confirm) |
-| 454ced | Customer BASIC unverified, some usage | GET /wallet | BASIC/unverified, usage 200000 / 800000 | Send with custAToken | 200, BASIC, usage 200000 / 800000 | 200 OK | Pass (body fields to confirm) |
-| f1b9fc | Customer BASIC rejected, at daily limit | GET /wallet | Rejected KYC, dailyUsed 1000000 | Send with rejected customer token | 200, BASIC, dailyUsed 1000000 | 200 OK | Pass (body fields to confirm) |
-| 15749e | Customer BASIC submitted, no usage | GET /wallet | Submitted KYC, no usage | Send with submitted customer token | 200, BASIC, usage 0 / 0 | 200 OK | Pass (body fields to confirm) |
-| 07d794 | Customer FULL verified, some usage | GET /wallet | KYC approved, usage 200000 / 800000 | Send with custBToken | 200, FULL, usage 200000 / 800000 | 200 OK | Pass (body fields to confirm) |
-| aae73c | Customer BASIC unverified, at daily limit | GET /wallet | BASIC/unverified, dailyUsed 1000000 | Send with custAToken | 200, BASIC, dailyUsed 1000000 | 200 OK | Pass (body fields to confirm) |
-| 9ff3ae | Customer BASIC rejected, no usage | GET /wallet | Rejected KYC, no usage | Send with rejected customer token | 200, BASIC, usage 0 / 0 | 200 OK | Pass (body fields to confirm) |
-| cd6387 | Customer BASIC submitted, some usage | GET /wallet | Submitted KYC, usage 200000 / 800000 | Send with submitted customer token | 200, BASIC, usage 200000 / 800000 | 200 OK | Pass (body fields to confirm) |
-| 0a56f2 | Customer FULL verified, at daily limit | GET /wallet | KYC approved, dailyUsed 5000000 | Send with custBToken | 200, FULL, dailyUsed 5000000 | 200 OK | Pass (body fields to confirm) |
-| 854d9a | Agent, no usage | GET /wallet | Agent with no usage | Send with agentToken | 200, FULL limits, maxBalance null, usage 0 / 0 | 200 OK | Pass (body fields to confirm) |
-| 832fe4 | Agent, some usage | GET /wallet | Agent usage 200000 / 800000 | Send with agentToken | 200, FULL limits, maxBalance null | 200 OK | Pass (body fields to confirm) |
-| 1ca2df | Agent, at daily limit | GET /wallet | Agent dailyUsed 5000000 | Send with agentToken | 200, FULL limits, maxBalance null, dailyUsed 5000000 | 200 OK | Pass (body fields to confirm) |
-| 2ebc96 | Merchant, no usage | GET /wallet | Merchant with no usage | Send with merchantToken | 200, FULL limits, maxBalance null, usage 0 / 0 | 200 OK | Pass (body fields to confirm) |
-| ba6f67 | Merchant, some usage | GET /wallet | Merchant usage 200000 / 800000 | Send with merchantToken | 200, FULL limits, maxBalance null | 200 OK | Pass (body fields to confirm) |
-| 9cc8fc | Merchant, at daily limit | GET /wallet | Merchant dailyUsed 5000000 | Send with merchantToken | 200, FULL limits, maxBalance null, dailyUsed 5000000 | 200 OK | Pass (body fields to confirm) |
-| cbde58 | Admin caller | GET /wallet | Admin token | Send with loginAdminToken | 403, "Admin accounts do not have a wallet" | 403 | Pass (body to confirm) |
-| b53ac5 | No token | GET /wallet | None | Send with no Authorization header | 401, "Missing token" | 401 | Pass (body to confirm) |
+| 002987 | Customer BASIC unverified, no usage | GET /wallet | Customer with BASIC/unverified, no usage | Send with custAToken | 200, balance, BASIC, unverified, limits and maxBalance as specified | 200 OK | Pass|
+| 6dd5fe | Customer BASIC rejected, some usage | GET /wallet | Rejected KYC, usage 200000 / 800000 | Send with rejected customer token | 200, BASIC, rejected, usage 200000 / 800000 | 200 OK | Pass |
+| 58f4f2 | Customer BASIC submitted, at daily limit | GET /wallet | Submitted KYC, dailyUsed 1000000 | Send with submitted customer token | 200, BASIC, submitted, dailyUsed 1000000 | 200 OK | Pass |
+| 4f430b | Customer FULL verified, no usage | GET /wallet | KYC approved, no usage | Send with custBToken | 200, FULL, verified, FULL limits, usage 0 / 0 | 200 OK | Pass |
+| 454ced | Customer BASIC unverified, some usage | GET /wallet | BASIC/unverified, usage 200000 / 800000 | Send with custAToken | 200, BASIC, usage 200000 / 800000 | 200 OK | Pass |
+| f1b9fc | Customer BASIC rejected, at daily limit | GET /wallet | Rejected KYC, dailyUsed 1000000 | Send with rejected customer token | 200, BASIC, dailyUsed 1000000 | 200 OK | Pass |
+| 15749e | Customer BASIC submitted, no usage | GET /wallet | Submitted KYC, no usage | Send with submitted customer token | 200, BASIC, usage 0 / 0 | 200 OK | Pass |
+| 07d794 | Customer FULL verified, some usage | GET /wallet | KYC approved, usage 200000 / 800000 | Send with custBToken | 200, FULL, usage 200000 / 800000 | 200 OK | Pass |
+| aae73c | Customer BASIC unverified, at daily limit | GET /wallet | BASIC/unverified, dailyUsed 1000000 | Send with custAToken | 200, BASIC, dailyUsed 1000000 | 200 OK | Pass |
+| 9ff3ae | Customer BASIC rejected, no usage | GET /wallet | Rejected KYC, no usage | Send with rejected customer token | 200, BASIC, usage 0 / 0 | 200 OK | Pass |
+| cd6387 | Customer BASIC submitted, some usage | GET /wallet | Submitted KYC, usage 200000 / 800000 | Send with submitted customer token | 200, BASIC, usage 200000 / 800000 | 200 OK | Pass |
+| 0a56f2 | Customer FULL verified, at daily limit | GET /wallet | KYC approved, dailyUsed 5000000 | Send with custBToken | 200, FULL, dailyUsed 5000000 | 200 OK | Pass |
+| 854d9a | Agent, no usage | GET /wallet | Agent with no usage | Send with agentToken | 200, FULL limits, maxBalance null, usage 0 / 0 | 200 OK | Pass|
+| 832fe4 | Agent, some usage | GET /wallet | Agent usage 200000 / 800000 | Send with agentToken | 200, FULL limits, maxBalance null | 200 OK | Pass |
+| 1ca2df | Agent, at daily limit | GET /wallet | Agent dailyUsed 5000000 | Send with agentToken | 200, FULL limits, maxBalance null, dailyUsed 5000000 | 200 OK | Pass |
+| 2ebc96 | Merchant, no usage | GET /wallet | Merchant with no usage | Send with merchantToken | 200, FULL limits, maxBalance null, usage 0 / 0 | 200 OK | Pass |
+| ba6f67 | Merchant, some usage | GET /wallet | Merchant usage 200000 / 800000 | Send with merchantToken | 200, FULL limits, maxBalance null | 200 OK | Pass |
+| 9cc8fc | Merchant, at daily limit | GET /wallet | Merchant dailyUsed 5000000 | Send with merchantToken | 200, FULL limits, maxBalance null, dailyUsed 5000000 | 200 OK | Pass  |
+| cbde58 | Admin caller | GET /wallet | Admin token | Send with loginAdminToken | 403, "Admin accounts do not have a wallet" | 403 | Pass  |
+| b53ac5 | No token | GET /wallet | None | Send with no Authorization header | 401, "Missing token" | 401 | Pass |
 
 
 ## 3. Defect Reports
