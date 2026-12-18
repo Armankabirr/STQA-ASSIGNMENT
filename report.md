@@ -200,7 +200,69 @@ Choices and representative values:
 | agent | enough | active customer | 1000 | locked | BASIC | Three wrong attempts | PIN is locked. Try again later. | 403 |
 | agent | enough | active customer | 1000 | correct | BASIC | Same Idempotency-Key, same body, after a success | Original result replayed, Idempotent-Replayed: true, no second debit | 201 |
 | agent | enough | active customer (different from first) | 5500 | correct | BASIC | Same Idempotency-Key, different body | Key reuse error | 409 |
+
 ---
+
+### 1.8 POST /transactions/send
+
+Choices:
+
+| Choice | Values |
+|---|---|
+| 1. Caller | none, agent, merchant, admin, BASIC customer, FULL customer, suspended customer |
+| 2. Recipient | active customer, sender's own phone, agent, merchant, suspended customer, unregistered phone, missing |
+| 3. Amount | missing, 0, 100.5, 999, 1000 (fee hits 500 minimum), 50000, 150050 (fee 1501), 250000 (fee hits 2500 maximum), 300000 (fee capped at 2500), 500001 (over BASIC per-transaction limit) |
+| 4. PIN | correct, wrong, locked |
+| 5. Idempotency-Key | missing, new, same key with same body, same key with different body |
+| 6. Balance | enough for amount plus fee, not enough |
+| 7. Usage and recipient balance | under daily and monthly limits, over daily limit, over monthly limit, recipient under maximum, recipient over maximum |
+| 8. Reference | missing, 100 characters, 101 characters |
+
+
+
+| Choice 1: Caller | Choice 2: Recipient | Choice 3: Amount | Choice 4: PIN | Choice 5: Idempotency-Key | Choice 6: Balance | Choice 7: Usage / recipient balance | Choice 8: Reference | Expected Response | Expected Status |
+|---|---|---|---|---|---|---|---|---|---|
+| BASIC customer | active customer | 1000 | correct | new | enough | under limits | missing | Fee 500 | 201 |
+| BASIC customer | active customer | 50000 | correct | new | enough | under limits | 100 characters | Fee 500 | 201 |
+| BASIC customer | active customer | 150050 | correct | new | enough | under limits | missing | Fee 1501 | 201 |
+| BASIC customer | active customer | 250000 | correct | new | enough | under limits | 100 characters | Fee 2500 | 201 |
+| BASIC customer | active customer | 300000 | correct | new | enough | under limits | missing | Fee 2500 (capped) | 201 |
+| FULL customer | active customer | 1000 | correct | new | enough | under limits | 100 characters | Fee 500 | 201 |
+| FULL customer | active customer | 50000 | correct | new | enough | under limits | missing | Fee 500 | 201 |
+| FULL customer | active customer | 150050 | correct | new | enough | under limits | 100 characters | Fee 1501 | 201 |
+| FULL customer | active customer | 250000 | correct | new | enough | under limits | missing | Fee 2500 | 201 |
+| FULL customer | active customer | 300000 | correct | new | enough | under limits | 100 characters | Fee 2500 | 201 |
+| none | active customer | 1000 | correct | new | enough | under limits | missing | Missing token | 401 |
+| agent | active customer | 1000 | correct | new | enough | under limits | missing | Only customer accounts can send money | 403 |
+| merchant | active customer | 1000 | correct | new | enough | under limits | missing | Only customer accounts can send money | 403 |
+| admin | active customer | 1000 | correct | new | enough | under limits | missing | Only customer accounts can send money | 403 |
+| suspended customer | active customer | 1000 | correct | new | enough | under limits | missing | Your account is suspended | 403 |
+| BASIC customer | missing | 1000 | correct | new | enough | under limits | missing | recipientPhone, amount and pin are required | 400 |
+| BASIC customer | active customer | missing | correct | new | enough | under limits | missing | recipientPhone, amount and pin are required | 400 |
+| BASIC customer | active customer | 1000 | missing | new | enough | under limits | missing | recipientPhone, amount and pin are required | 400 |
+| BASIC customer | active customer | 0 | correct | new | enough | under limits | missing | amount must be a positive integer (poisha) | 400 |
+| BASIC customer | active customer | 100.5 | correct | new | enough | under limits | missing | amount must be a positive integer (poisha) | 400 |
+| BASIC customer | active customer | 999 | correct | new | enough | under limits | missing | amount must be at least 1000 | 400 |
+| BASIC customer | unregistered phone | 1000 | correct | new | enough | under limits | missing | Recipient not found | 404 |
+| BASIC customer | sender's own phone | 1000 | correct | new | enough | under limits | missing | Cannot send money to yourself | 400 |
+| BASIC customer | agent | 1000 | correct | new | enough | under limits | missing | Recipient must be a customer account | 400 |
+| BASIC customer | merchant | 1000 | correct | new | enough | under limits | missing | Recipient must be a customer account | 400 |
+| BASIC customer | suspended customer | 1000 | correct | new | enough | under limits | missing | Recipient account is suspended | 400 |
+| BASIC customer | active customer | 1000 | wrong | new | enough | under limits | missing | Incorrect PIN (not defined in spec) | 401 |
+| BASIC customer | active customer | 1000 | locked | new | enough | under limits | missing | PIN is locked. Try again later. | 403 |
+| BASIC customer | active customer | 1000 | correct | new | not enough | under limits | missing | Insufficient balance | 400 |
+| BASIC customer | active customer | 500001 | correct | new | enough | under limits | missing | Per-transaction limit exceeded | 400 |
+| FULL customer | active customer | 500001 | correct | new | enough | under limits | missing | Should succeed (under FULL limit of 2,500,000) | 201 |
+| BASIC customer | active customer | 1000 | correct | new | enough | over daily limit | missing | Daily limit exceeded (not defined in spec) | 400 |
+| BASIC customer | active customer | 1000 | correct | new | enough | over monthly limit | missing | Monthly limit exceeded (not defined in spec) | 400 |
+| BASIC customer | active customer | 1000 | correct | new | enough | recipient over maximum | missing | Recipient balance limit exceeded (not defined in spec) | 400 |
+| BASIC customer | active customer | 1000 | correct | new | enough | under limits | 101 characters | reference must be at most 100 characters | 400 |
+| BASIC customer | active customer | 1000 | correct | missing | enough | under limits | missing | Idempotency-Key header is required | 400 |
+| BASIC customer | active customer | 1000 | correct | 7 characters | enough | under limits | missing | Idempotency-Key must be 8-64 characters | 400 |
+| BASIC customer | active customer | 15500 (different from first) | correct | same key, different body | enough | under limits | missing | Key reuse error | 409 |
+| BASIC customer | active customer | 1000 | correct | same key, same body | enough | under limits | missing | Original result replayed, Idempotent-Replayed: true, no second debit | 201 |
+---
+
 
 ## 2. Test Cases
 
@@ -370,6 +432,49 @@ Choices and representative values:
 | 9a805e | Same Idempotency-Key, same body | POST /transactions/cash-in | First request succeeded | Send the same request twice with the same key | 201, Idempotent-Replayed: true, same transaction id, no second debit | 201 Created, 5000 second debit | Fail |
 | c30662 | Same Idempotency-Key, different body | POST /transactions/cash-in | First request succeeded | Send a different amount and customer with the same key | 409, key reuse error | 201 Created, new transaction for 5500 | Fail |
 
+---
+### 2.8 POST /transactions/send
+
+| ID | Short Title | Endpoint | Pre-conditions | Steps | Expected Status Code + Result | Actual Status Code + Result | Verdict |
+|---|---|---|---|---|---|---|---|
+| c1d8b2 | BASIC sender, amount 1000 | POST /transactions/send | BASIC sender with enough balance | Send 1000, no reference | 201, fee 500 | 201 Created, fee 500 | Pass |
+| 0b1bbd | BASIC sender, amount 50000, 100-character reference | POST /transactions/send | BASIC sender with enough balance | Send 50000 with 100-character reference | 201, fee 500 | 201 Created, fee 500 | Pass |
+| aa56bc | BASIC sender, amount 150050 | POST /transactions/send | BASIC sender with enough balance | Send 150050, no reference | 201, fee 1501 | 201 Created, fee 1500 | Fail |
+| 380484 | BASIC sender, amount 250000 | POST /transactions/send | BASIC sender with enough balance | Send 250000 with 100-character reference | 201, fee 2500 | 201 Created, fee 2500 | Pass |
+| 5d5e70 | BASIC sender, amount 300000 | POST /transactions/send | BASIC sender with enough balance | Send 300000, no reference | 201, fee 2500 (capped) | 201 Created, fee 2500 | Pass |
+| ca7763 | FULL sender, amount 1000 | POST /transactions/send | FULL sender with enough balance | Send 1000 with 100-character reference | 201, fee 500 | 201 Created, fee 500 | Pass |
+| c41cfb | FULL sender, amount 50000 | POST /transactions/send | FULL sender with enough balance | Send 50000, no reference | 201, fee 500 | 201 Created, fee 500 | Pass |
+| 365f7b | FULL sender, amount 150050 | POST /transactions/send | FULL sender with enough balance | Send 150050 with 100-character reference | 201, fee 1501 | 201 Created, fee 1500 | Fail |
+| 484906 | FULL sender, amount 250000 | POST /transactions/send | FULL sender with enough balance | Send 250000, no reference | 201, fee 2500 | 201 Created, fee 2500 | Pass |
+| 6ec82b | FULL sender, amount 300000 | POST /transactions/send | FULL sender with enough balance | Send 300000 with 100-character reference | 201, fee 2500 | 201 Created, fee 2500 | Pass |
+| e0350c | No token | POST /transactions/send | None | Send valid body with no Authorization header | 401, Missing token | 401 Unauthorized, Missing token | Pass |
+| e54b90 | Agent caller | POST /transactions/send | Agent logged in | Send valid body with agent token | 403, Only customer accounts can send money | 403 Forbidden, same message | Pass |
+| 4bad4a | Merchant caller | POST /transactions/send | Merchant logged in | Send valid body with merchant token | 403, Only customer accounts can send money | 403 Forbidden, same message | Pass |
+| 7ef80e | Admin caller | POST /transactions/send | Seeded admin | Send valid body with admin token | 403, Only customer accounts can send money | 403 Forbidden, same message | Pass |
+| 8f3fb5 | Suspended sender | POST /transactions/send | Sender suspended | Send valid body with suspended token | 403 (assumed), not defined in spec | 403 Forbidden, Your account is suspended | Pass |
+| ca3051 | recipientPhone missing | POST /transactions/send | None | Send body without recipientPhone | 400, recipientPhone, amount and pin are required | 400 Bad Request, same message | Pass |
+| 72c589 | amount missing | POST /transactions/send | None | Send body without amount | 400, recipientPhone, amount and pin are required | 400 Bad Request, same message | Pass |
+| 81dda3 | pin missing | POST /transactions/send | None | Send body without pin | 400, recipientPhone, amount and pin are required | 400 Bad Request, same message | Pass |
+| b14515 | amount 0 | POST /transactions/send | None | Send amount 0 | 400, amount must be a positive integer (poisha) | 500 Internal Server Error | Fail |
+| a1addf | amount 100.5 | POST /transactions/send | None | Send amount 100.5 | 400, amount must be a positive integer (poisha) | 400 Bad Request, same message | Pass |
+| d2732f | amount 999 | POST /transactions/send | None | Send amount 999 | 400, amount must be at least 1000 | 400 Bad Request, same message | Pass |
+| b37b53 | Recipient not registered | POST /transactions/send | None | Send to unregistered phone | 404, Recipient not found | 404 Not Found, Recipient not found | Pass |
+| b39ecf | Recipient is sender | POST /transactions/send | None | Send to sender's own phone | 400, Cannot send money to yourself | 400 Bad Request, same message | Pass |
+| 3e3c58 | Recipient is agent | POST /transactions/send | None | Send to agent's phone | 400, Recipient must be a customer account | 400 Bad Request, same message | Pass |
+| 558249 | Recipient is merchant | POST /transactions/send | None | Send to merchant's phone | 400, Recipient must be a customer account | 400 Bad Request, same message | Pass |
+| 5a9514 | Recipient suspended | POST /transactions/send | Recipient suspended | Send to suspended customer | 400, Recipient account is suspended | 400 Bad Request, same message | Pass |
+| 34f6d9 | Wrong PIN | POST /transactions/send | Sender PIN 12345 | Send with pin 99999 | 401, not defined in spec | 401 Unauthorized, Incorrect PIN | Pass |
+| b945d5 | Locked PIN | POST /transactions/send | Sender locked after three wrong attempts | Send with correct PIN | 403, not defined in spec | 403 Forbidden, PIN is locked. Try again later. | Pass |
+| d057ea | Balance below amount plus fee | POST /transactions/send | Sender balance below amount plus fee | Send amount 1000 | 400, Insufficient balance | 400 Bad Request, Insufficient balance | Pass |
+| e8dde3 | BASIC amount over per-transaction limit | POST /transactions/send | BASIC sender | Send 500001 | 400, Per-transaction limit exceeded | 400 Bad Request, Per-transaction limit exceeded | Pass |
+| 32db9c | Reference 101 characters | POST /transactions/send | None | Send with 101-character reference | 400, reference must be at most 100 characters | 400 Bad Request, same message | Pass |
+| b0e637 | Idempotency-Key missing | POST /transactions/send | None | Send without Idempotency-Key header | 400, not defined in spec, record | 400 Bad Request, Idempotency-Key header is required | Pass |
+| b8e868 | Idempotency-Key 7 characters | POST /transactions/send | None | Send with 7-character key | 400, Idempotency-Key must be 8-64 characters | 400 Bad Request, same message | Pass |
+| (requestId not captured) | Same key, different body | POST /transactions/send | First request succeeded | Send 15500 with the same key | 409, not defined in spec | 201 Created, new transaction for 15500 | Fail (see Defect c30662) |
+| (requestId not captured) | Same key, same body (replay) | POST /transactions/send | First request succeeded | Send the same request again | 201, Idempotent-Replayed: true, same transaction id, no second debit | 201 Created, amount 1500 returned | Fail (see Defect c30662) |
+
+---
+
 ## 3. Defect Reports
 
 ### 3.1 /auth/register
@@ -537,6 +642,43 @@ No defects are confirmed for `GET /kyc`
 **Expected:** 409 (the key was already used for a different request).
 
 **Actual:** 201 Created. A second transaction for 5500 was created.
+
+---
+#### Defect aa56bc
+
+| Field | Details |
+|---|---|
+| **ID** | aa56bc |
+| **Title** | Send fee rounds down instead of half up for 150050 |
+| **Severity** | Medium |
+| **Test Case No.** | aa56bc, 365f7b |
+| **Flag** | Same result for BASIC and FULL senders |
+
+**Steps to Reproduce**
+1. Sender sends `POST /transactions/send` with `amount` = `150050`.
+
+**Expected:** `fee` = 1501 (1% of 150050 is 1500.5, rounded half up).
+
+**Actual:** `fee` = 1500.
+
+---
+
+#### Defect b14515
+
+| Field | Details |
+|---|---|
+| **ID** | b14515 |
+| **Title** | Zero amount on send causes a server error |
+| **Severity** | High |
+| **Test Case No.** | b14515 |
+| **Flag** | Same root cause as cash-in Defect cbd584 |
+
+**Steps to Reproduce**
+1. Sender sends `POST /transactions/send` with `amount` = `0`.
+
+**Expected:** 400 `amount must be a positive integer (poisha)`.
+
+**Actual:** 500 `Internal server error`.
 
 ---
 
