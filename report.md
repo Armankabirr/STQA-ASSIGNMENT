@@ -125,6 +125,40 @@ All combinations: 5 × 4 × 5 × 9 × 6 = 5,400. Pairwise coverage on nidNumber 
 
 ---
 
+#### 1.6 GET /kyc
+
+Choices and representative values:
+
+| Choice | Values |
+|---|---|
+| Choice 1: Caller | none, merchant, admin, customer |
+| Choice 2: KYC state | no submission, submitted, rejected, resubmitted after rejection, verified |
+
+| Choice 1 | Choice 2 | Preconditions | Expected Response | Expected Status |
+|---|---|---|---|---|
+| none | no submission | No token | Missing token | 401 |
+| none | submitted | No token | Missing token | 401 |
+| none | rejected | No token | Missing token | 401 |
+| none | resubmitted | No token | Missing token | 401 |
+| none | verified | No token | Missing token | 401 |
+| merchant | no submission | Merchant logged in | Only customer accounts have KYC | 403 |
+| merchant | submitted | Merchant logged in | Only customer accounts have KYC | 403 |
+| merchant | rejected | Merchant logged in | Only customer accounts have KYC | 403 |
+| merchant | resubmitted | Merchant logged in | Only customer accounts have KYC | 403 |
+| merchant | verified | Merchant logged in | Only customer accounts have KYC | 403 |
+| admin | no submission | Seeded admin logged in | Only customer accounts have KYC | 403 |
+| admin | submitted | Seeded admin logged in | Only customer accounts have KYC | 403 |
+| admin | rejected | Seeded admin logged in | Only customer accounts have KYC | 403 |
+| admin | resubmitted | Seeded admin logged in | Only customer accounts have KYC | 403 |
+| admin | verified | Seeded admin logged in | Only customer accounts have KYC | 403 |
+| customer | no submission | Fresh customer, no submission | No KYC submission found | 404 |
+| customer | submitted | Customer with submitted KYC | Status submitted | 200 |
+| customer | rejected | Customer rejected, not resubmitted | Status rejected, rejectionReason set | 200 |
+| customer | resubmitted | Customer rejected, then resubmitted | Latest submission returned | 200 |
+| customer | verified | Customer with verified KYC | Status verified | 200 |
+
+---
+
 ## 2. Test Cases
 
 ### 2.1 /auth/register
@@ -244,6 +278,22 @@ All combinations: 5 × 4 × 5 × 9 × 6 = 5,400. Pairwise coverage on nidNumber 
 | 1d75f6 | DOB one day under 18 | POST /kyc | Unverified customer | Send dateOfBirth one day under 18 | 400, You must be at least 18 years old | 400 Bad Request | Pass |
 | b430b0 | DOB missing | POST /kyc | Unverified customer | Send body without dateOfBirth | 400, fullName, nidNumber and dateOfBirth are required | 400 Bad Request | Pass |
 | 2882c3 | Customer rejected earlier, NID used by a rejected account | POST /kyc | Another account was rejected with that NID | Send valid body with that NID | 201, NID not blocked | 201 Created | Pass |
+
+---
+
+### 2.6 GET /kyc
+
+| ID | Short Title | Endpoint | Pre-conditions | Steps | Expected Status Code + Result | Actual Status Code + Result | Verdict |
+|---|---|---|---|---|---|---|---|
+| d0a3b8 | Submitted customer gets own submission | GET /kyc | Customer with submitted KYC | Send GET /kyc with kycUserAToken | 200, status submitted, fullName and nidNumber match the submission | 200 OK | Pass |
+| 3a0545 | Verified customer gets own KYC | GET /kyc | Customer with verified KYC | Send GET /kyc with kycUserCToken | 200, status verified | 200 OK | Pass |
+| f0f7a2 | Customer with no submission | GET /kyc | Fresh customer with no submission | Send GET /kyc with fresh customer token | 404, No KYC submission found | 404 Not Found | Pass |
+| e49d30 | Rejected customer, not resubmitted | GET /kyc | Customer rejected by admin | Send GET /kyc with kycUserBToken | 200, status rejected, rejectionReason set | 200 OK | Pass |
+| 19a726 | Customer rejected, then resubmitted | GET /kyc | P4 user, rejected then resubmitted | Send GET /kyc with P4 user token | 200, returns the resubmission, not the rejected one | 200 OK | Pass |
+| cdde60 | Merchant caller | GET /kyc | Merchant logged in | Send GET /kyc with merchantToken | 403, Only customer accounts have KYC | 403 Forbidden | Pass |
+| fb595b | Admin caller | GET /kyc | Seeded admin | Send GET /kyc with loginAdminToken | 403, Only customer accounts have KYC | 403 Forbidden | Pass |
+| 983ad9 | No token | GET /kyc | None | Send GET /kyc with no Authorization header | 401, Missing token | 401 Unauthorized | Pass |
+| ffb733 | Suspended customer | GET /kyc | Customer suspended | Send GET /kyc with loginSuspendedToken | Not defined in spec, record actual result | 404 Not Found | pass |
 
 ---
 
