@@ -535,6 +535,21 @@ Agents and merchants have no KYC state, so they're tested with usage only. Custo
 | Admin | not applicable | not applicable | "Admin accounts do not have a wallet" | 403 |
 | No token | not applicable | not applicable | "Missing token" | 401 |
 
+---
+### 1.16 GET /wallet/statement
+
+Choices:
+
+| Choice | Values |
+|---|---|
+| 1. Caller | customer, agent, merchant, admin, no token |
+| 2. Ledger history | none, one entry, several entries including a fee, refund or reversal entries |
+| 3. Sort | none, asc, desc, invalid value |
+| 4. Filter | none, valid field with value, field without value, value without field, invalid field |
+| 5. Filter field | id, transactionId, kind, direction, amount, balanceAfter, createdAt |
+
+Valid combinations were reduced with pairwise (CIT) to 32 cases. The 6 invalid values are tested one at a time, giving 38 cases in total.
+
 ## 2. Test Cases
 
 ### 2.1 /auth/register
@@ -935,6 +950,50 @@ Agents and merchants have no KYC state, so they're tested with usage only. Custo
 | cbde58 | Admin caller | GET /wallet | Admin token | Send with loginAdminToken | 403, "Admin accounts do not have a wallet" | 403 | Pass  |
 | b53ac5 | No token | GET /wallet | None | Send with no Authorization header | 401, "Missing token" | 401 | Pass |
 
+--
+
+### 2.16 GET /wallet/statement
+
+| ID | Short Title | Endpoint | Pre-conditions | Steps | Expected Status Code + Result | Actual Status Code + Result | Verdict |
+|---|---|---|---|---|---|---|---|
+| 1 | Customer with no entries | GET /wallet/statement | Customer has no ledger entries | Send with custAToken | 200, empty array | 200 | Pass |
+| 2 | Customer, one entry, id filter | GET /wallet/statement | One entry for customer | `?sort_by=asc&filter_field=id&filter_value={{entryId}}` | 200, one entry with that id | 200 | Pass |
+| 3 | Customer, transaction filter, newest first | GET /wallet/statement | Several entries including fee | `?sort_by=desc&filter_field=transactionId&filter_value={{sendTxnId}}` | 200, that transaction's entries, newest first | 200 | Pass |
+| 4 | Agent with no entries, other user's transaction | GET /wallet/statement | Agent has no entries | `?sort_by=asc&filter_field=transactionId&filter_value={{sendTxnId}}` | 200, empty array, no other user's entries | 200 | Pass |
+| 5 | Agent, one entry, fee filter | GET /wallet/statement | One entry for agent | `?filter_field=kind&filter_value=fee` | 200, only own fee entries | 200 | Pass |
+| 6 | Agent, refund and reversal entries, newest first | GET /wallet/statement | Refund or reversal entries for agent | `?sort_by=desc` | 200, newest first, including refund or reversal entries | 200 | Pass |
+| 7 | Merchant with no entries, id filter | GET /wallet/statement | Merchant has no entries | `?sort_by=desc&filter_field=id&filter_value={{entryId}}` | 200, empty array | 200 | Pass  |
+| 8 | Merchant, debit filter | GET /wallet/statement | Several entries including fee | `?filter_field=direction&filter_value=debit` | 200, only debit entries | 200 | Pass|
+| 9 | Merchant, refund filter, oldest first | GET /wallet/statement | Refund entries for merchant | `?sort_by=asc&filter_field=kind&filter_value=refund` | 200, refund entries, oldest first | 200 | Pass |
+| 10 | Customer, amount filter on refund entries | GET /wallet/statement | Refund entries for customer | `?filter_field=amount&filter_value=1000` | 200, entries with amount exactly 1000 | 200 | Pass  |
+| 11 | Agent, amount filter, oldest first | GET /wallet/statement | Several entries including fee | `?sort_by=asc&filter_field=amount&filter_value=500` | 200, entries with amount exactly 500 | 200 | Pass  |
+| 12 | Merchant, amount filter, newest first | GET /wallet/statement | One entry for merchant | `?sort_by=desc&filter_field=amount&filter_value=1000` | 200, matching entries only | 200 | Pass  |
+| 13 | Customer with no entries, balance filter | GET /wallet/statement | Customer has no entries | `?filter_field=balanceAfter&filter_value=957201` | 200, empty array | 200 | Pass  |
+| 14 | Customer with no entries, timestamp filter | GET /wallet/statement | Customer has no entries | `?filter_field=createdAt&filter_value={{entryCreatedAt}}` | 200, empty array | 200 | Pass |
+| 15 | Customer with no entries, credit filter | GET /wallet/statement | Customer has no entries | `?sort_by=asc&filter_field=direction&filter_value=credit` | 200, empty array | 200 | Pass |
+| 16 | Customer with no entries, fee filter | GET /wallet/statement | Customer has no entries | `?sort_by=desc&filter_field=kind&filter_value=fee` | 200, empty array | 200 | Pass |
+| 17 | Agent, one entry, balance filter | GET /wallet/statement | One entry for agent | `?sort_by=asc&filter_field=balanceAfter&filter_value={{entryBalanceAfter}}` | 200, the matching entry | 200 | Pass  |
+| 18 | Agent, one entry, timestamp filter | GET /wallet/statement | One entry for agent | `?sort_by=asc&filter_field=createdAt&filter_value={{entryCreatedAt}}` | 200, the matching entry | 200 | Pass|
+| 19 | Agent, one entry, credit filter | GET /wallet/statement | One entry for agent | `?sort_by=desc&filter_field=direction&filter_value=credit` | 200, credit entries only | 200 | Pass |
+| 20 | Agent, several entries, id filter | GET /wallet/statement | Several entries for agent | `?filter_field=id&filter_value={{entryId}}` | 200, one entry with that id | 200 | Pass |
+| 21 | Merchant, one entry, transaction filter | GET /wallet/statement | One entry for merchant | `?filter_field=transactionId&filter_value={{mpTxnPartial}}` | 200, that transaction's merchant entries | 200 | Pass |
+| 22 | Merchant, one entry, oldest first | GET /wallet/statement | One entry for merchant | `?sort_by=asc` | 200, one entry | 200 | Pass |
+| 23 | Merchant, several entries, balance filter | GET /wallet/statement | Several entries including fee | `?sort_by=desc&filter_field=balanceAfter&filter_value={{entryBalanceAfter}}` | 200, matching entries only | 200 | Pass |
+| 24 | Merchant, several entries, timestamp filter | GET /wallet/statement | Several entries including fee | `?sort_by=desc&filter_field=createdAt&filter_value={{entryCreatedAt}}` | 200, matching entries, newest first | 200 | Pass |
+| 25 | Customer with no entries, amount filter | GET /wallet/statement | Customer has no entries | `?filter_field=amount&filter_value=1000` | 200, empty array | 200 | Pass |
+| 26 | Customer, all entries, newest first | GET /wallet/statement | Several entries including fee | `/wallet/statement` | 200, all own entries, newest first, balance chain holds | 200 | Pass (status only; check body and balance chain) |
+| 27 | Customer, fee filter on several entries | GET /wallet/statement | Several entries including fee | `?filter_field=kind&filter_value=fee` | 200, only fee entries | 200 | Pass  |
+| 28 | Customer, id filter on refund entry | GET /wallet/statement | Refund or reversal entries | `?filter_field=id&filter_value={{refundEntryId}}` | 200, one entry | 200 | Pass  |
+| 29 | Customer, transaction filter on refund | GET /wallet/statement | Refund or reversal entries | `?filter_field=transactionId&filter_value={{refundId1}}` | 200, refund entries for that transaction | 200 | Pass  |
+| 30 | Customer, credit filter on refund entries | GET /wallet/statement | Refund or reversal entries | `?filter_field=direction&filter_value=credit` | 200, credit entries only | 200 | Pass  |
+| 31 | Customer, balance filter on refund entries | GET /wallet/statement | Refund or reversal entries | `?filter_field=balanceAfter&filter_value={{entryBalanceAfter}}` | 200, matching entries | 200 | Pass  |
+| 32 | Customer, timestamp filter on refund entries | GET /wallet/statement | Refund or reversal entries | `?filter_field=createdAt&filter_value={{entryCreatedAt}}` | 200, matching entries | 200 | Pass  |
+| 33 | Invalid sort value | GET /wallet/statement | Customer token | `?sort_by=sideways` | 400, "sort_by must be asc or desc" | 400 | Pass  |
+| 34 | Filter field without value | GET /wallet/statement | Customer token | `?filter_field=kind` | 400, "filter_field and filter_value must be provided together" | 400 | Pass  |
+| 35 | Filter value without field | GET /wallet/statement | Customer token | `?filter_value=debit` | 400, same message | 400 | Pass  |
+| 36 | Invalid filter field | GET /wallet/statement | Customer token | `?filter_field=nonsense&filter_value=x` | 400, lists allowed fields | 400 | Pass  |
+| 37 | Admin caller | GET /wallet/statement | Admin token | `/wallet/statement` | 403, "Admin accounts do not have a wallet" | 403 | Pass  |
+| 38 | No token | GET /wallet/statement | None | `/wallet/statement`, no Authorization header | 401, "Missing token" | 401 | Pass  |
 
 ## 3. Defect Reports
 
@@ -1405,8 +1464,13 @@ No defects are confirmed for `GET /kyc`
 
 ---
 
-### 3.16 GET /wallet
+### 3.15 GET /wallet
 No defects are found form `GET /wallet`
+
+---
+
+### 3.16 GET /wallet/statement
+No defects are found form `GET /wallet/statement`
 
 ---
 
@@ -1414,5 +1478,5 @@ No defects are found form `GET /wallet`
 
 **Arman Kabir (0112230478): POST /auth/register** accepts invalid phone numbers, 5-character passwords and case-sensitive emails POST /auth/login** I used CIT to reduce 24 combinations to 11 cases. All 11 passed, GET /me**, POST /me/pin**, POST /kyc**, GET /kyc**, /transactions/cash-in**, /transactions/send**, /transactions/cash-out**, POST /transactions/merchant-payment, POST /transactions/:id/refund**, GET /transactions**, GET /transactions/:id, GET /transactions/:id/timeline
 
-**Tasniya Khan (): GET /wallet**
+**Tasniya Khan (): GET /wallet**, GET /wallet/statement**
 
