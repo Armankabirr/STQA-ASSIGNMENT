@@ -125,7 +125,7 @@ All combinations: 5 × 4 × 5 × 9 × 6 = 5,400. Pairwise coverage on nidNumber 
 
 ---
 
-#### 1.6 GET /kyc
+### 1.6 GET /kyc
 
 Choices and representative values:
 
