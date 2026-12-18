@@ -648,7 +648,7 @@ No defects are confirmed for `GET /kyc`
 
 ---
 
-### 3.7 /transactions/cash-in
+### 3.7 POST /transactions/cash-in
 
 #### Defect 672233
 
@@ -729,7 +729,7 @@ No defects are confirmed for `GET /kyc`
 **Actual:** 201 Created. A second transaction for 5500 was created.
 
 ---
-### 3.7 /transactions/send
+### 3.8 POST /transactions/send
 
 #### Defect aa56bc
 
@@ -768,7 +768,7 @@ No defects are confirmed for `GET /kyc`
 **Actual:** 500 `Internal server error`.
 
 ---
-### 3.7 /transactions/cash-out
+### 3.9 POST /transactions/cash-out
 
 #### Defect 4c50d3
 
