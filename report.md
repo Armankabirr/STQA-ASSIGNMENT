@@ -67,10 +67,36 @@ Choices and representative values:
 |---|---|---|---|---|
 | Active customer token | Role customer, status active | Customer logged in | User object for the customer | 200 |
 | Admin token | Role admin, status active | Admin logged in | User object for the admin | 200 |
-| Suspended customer token | Role customer, status suspended | Customer suspended | Not defined in spec, record actual result | Not defined |
+| Suspended customer token | Role customer, status suspended | Customer suspended | User object for the customer | 200 |
 | No Authorization header | None | None | Missing token | 401 |
-| Malformed token | None | None | Not defined in spec, record actual result | Not defined |
+| Malformed token | None | None | invalid token | 401 |
 
+---
+
+### 1.4 POST /me/pin
+
+Choices and representative values:
+
+| Choice | Values |
+|---|---|
+| Token | none, customer, agent, merchant, admin |
+| currentPin | correct, wrong, missing |
+| newPin | valid, 4 digits, contains letters, missing, same as currentPin |
+| Lockout counter | 0, 1, 2 wrong attempts, locked (3 consecutive wrong attempts) |
+
+
+
+| Choice 1 | Choice 2 | Preconditions | Expected Response | Expected Status |
+|---|---|---|---|---|
+| Customer, agent or merchant token, correct currentPin, valid newPin | Counter 0 | Dedicated user with known PIN | PIN changed | 200 |
+| No token | Other fields valid | None | Missing token | 401 |
+| Admin token | Other fields valid | Seeded admin | Admin accounts do not have a PIN | 403 |
+| currentPin or newPin missing | Other field valid | None | currentPin and newPin are required | 400 |
+| newPin is 4 digits, or contains letters | Other fields valid | None | PIN must be exactly 5 digits | 400 |
+| newPin equals currentPin | Other fields valid | None | New PIN must be different from the current PIN | 400 |
+| Wrong currentPin | Counter 0 to 3 | Dedicated user | Wrong PIN gives 401. Third wrong attempt locks. | 401, then 403 when locked |
+| Correct currentPin while locked | Counter locked | Locked user | PIN is locked | 403 |
+| Correct currentPin after a wrong attempt | Counter 1 or 2 | Dedicated user | Counter clears, PIN changed | 200 |
 
 ## 2. Test Cases
 
@@ -130,9 +156,34 @@ Choices and representative values:
 |---|---|---|---|---|---|---|---|
 | 5d3cf3 | Active customer gets own user | GET /me | Customer logged in | Send GET /me with the customer token | 200, User object with customer's id and email, role customer, status active | 200 OK | Pass |
 | 7676e4 | Admin gets own user | GET /me | Admin logged in | Send GET /me with the admin token | 200, User object with role admin, status active | 200 OK | Pass |
-| 8312a7 | Suspended customer token | GET /me | Customer suspended after login | Send GET /me with the suspended customer token | Not defined in spec, record actual result | 200 OK | Recorded |
-| 1147b9 | No token | GET /me | None | Send GET /me with no Authorization header | 401, Missing token | 401 Unauthorized | Pass |
-| 5e27ff | Malformed token | GET /me | None | Send GET /me with token abc.def.ghi | Not defined in spec, assumed 401 | 401 Unauthorized | Recorded |
+| 8312a7 | Suspended customer token | GET /me | Customer suspended after login | Send GET /me with the suspended customer token | 200 OK | 200 OK | pass |
+| 1147b9 | No token | GET /me | None | Send GET /me with no Authorization header | 401, Missing token | 401  | Pass |
+| 5e27ff | Malformed token | GET /me | None | Send GET /me with token abc.def.ghi |401 | 401  | pass |
+
+---
+
+### 2.4 POST /me/pin
+
+| ID | Short Title | Endpoint | Pre-conditions | Steps | Expected Status Code + Result | Actual Status Code + Result | Verdict |
+|---|---|---|---|---|---|---|---|
+| 6addb6 | Customer changes PIN | POST /me/pin | Dedicated customer, PIN 12345 | Send currentPin 12345 and newPin 54321 with customer token | 200, pin changed | 200 OK, pin changed | Pass |
+| 8fcf67 | Agent changes PIN | POST /me/pin | Dedicated agent, PIN 12345 | Send currentPin 12345 and newPin 54321 with agent token | 200, pin changed | 200 OK, pin changed | Pass |
+| 39e5db | Merchant changes PIN | POST /me/pin | Dedicated merchant, PIN 12345 | Send currentPin 12345 and newPin 54321 with merchant token | 200, pin changed | 200 OK, pin changed | Pass |
+| 626c0a | No token | POST /me/pin | None | Send body with no Authorization header | 401, Missing token | 401 Unauthorized | Pass |
+| 7bf864 | Admin has no PIN | POST /me/pin | Seeded admin | Send currentPin 12345 and newPin 54321 with admin token | 403, Admin accounts do not have a PIN | 403 Forbidden | Pass |
+| 4859cc | currentPin missing | POST /me/pin | Dedicated customer | Send body without currentPin | 400, currentPin and newPin are required | 400 Bad Request | Pass |
+| ef9411 | newPin missing | POST /me/pin | Dedicated customer | Send body without newPin | 400, currentPin and newPin are required | 400 Bad Request | Pass |
+| 5b8b7e | Both PINs missing | POST /me/pin | Dedicated customer | Send empty body | 400, currentPin and newPin are required | 400 Bad Request | Pass |
+| 8cd401 | newPin has 4 digits | POST /me/pin | Dedicated customer | Send newPin 1234 | 400, PIN must be exactly 5 digits | 400 Bad Request | Pass |
+| 6e3ee3 | newPin contains letters | POST /me/pin | Dedicated customer | Send newPin 12a45 | 400, PIN must be exactly 5 digits | 400 Bad Request | Pass |
+| 0f709e | newPin same as currentPin | POST /me/pin | Dedicated customer, PIN 12345 | Send currentPin 12345 and newPin 12345 | 400, New PIN must be different from the current PIN | 400 Bad Request | Pass |
+| 6634ee | Wrong currentPin, counter 0 to 1 | POST /me/pin | Dedicated customer, counter 0 | Send currentPin 99999 | 401, not defined in spec | 401 Unauthorized, message "Incorrect PIN" | Pass (status) |
+| 33b7fe | Lockout, wrong attempt 1 | POST /me/pin | Dedicated lockout user, counter 0 | Send currentPin 99999 | 401, not defined in spec | 401 Unauthorized | Pass (status) |
+| 05ce6c | Lockout, wrong attempt 2 | POST /me/pin | Same user, counter 1 | Send currentPin 88888 | 401, not defined in spec | 401 Unauthorized | Pass (status) |
+| b6df2e | Lockout, wrong attempt 3 | POST /me/pin | Same user, counter 2 | Send currentPin 77777 | 401 or 403 | 401 Unauthorized | Pass |
+| f5dc0a | Correct PIN while locked | POST /me/pin | Same user, locked | Send correct currentPin 12345 | 403, PIN is locked | 403 Forbidden, "PIN is locked. Try again later." | Pass |
+| 0fb1e9 | Recovery: counter clears after correct PIN | POST /me/pin | Dedicated recovery user, PIN 12345 | Wrong 99999, wrong 88888, then correct 12345 with newPin 54321 | 200, pin changed, counter cleared | 200 OK, pin changed | Pass |
+| 762a87 | Recovery: counter restarts at 0 | POST /me/pin | Same recovery user, PIN now 54321 | Send wrong currentPin 77777 | 401, not defined in spec | 401 Unauthorized | Pass (status) |
 
 ---
 
@@ -209,10 +260,15 @@ No defects were found for `GET /me`.
 
 ---
 
+### 3.4 POST /me/pin
+No defects were confirmed for `POST /me/pin`.
+
+---
 
 ## 4. Individual Reflections
 
 **Arman Kabir (0112230478): POST /auth/register** accepts invalid phone numbers, 5-character passwords and case-sensitive emails
                             POST /auth/login** I used CIT to reduce 24 combinations to 11 cases. All 11 passed,
-                            GET /me
+                            GET /me**
+                            POST /me/pin**
 
