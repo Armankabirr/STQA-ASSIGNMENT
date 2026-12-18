@@ -2,7 +2,7 @@
 
 
 
-### Auth
+# Auth
 
 ## 1. Test Plan
 
@@ -123,17 +123,19 @@ Choices and representative values:
 **Actual:** 201 Created. The account is created with a 5-character password.
 
 ---
+## 1. Test Plan
+
 ### 1.2 POST /auth/login
 
-Choices and representative values (CIT):
+Choices and representative values:
 
 | Choice | Values |
 |---|---|
-| Email | customer email (custAEmail), seeded admin email, unknown email, missing |
+| Email | customer email , admin email, unknown email, missing |
 | Password | correct for that account, wrong, missing |
-| Account status | active, suspended (customers only, since admins can't be suspended) |
+| Account status | active, suspended (customers only, admins can't suspended) |
 
-Before CIT there are 24 combinations (4 × 3 × 2). After CIT there are 12. Admin accounts can't be suspended, so the admin case is removed, leaving 11 cases. The suspended customer must be set up first with the suspend endpoint.
+Before CIT there are 24 combinations (4 × 3 × 2). After CIT there are 12. Admin accounts can't be suspended, so the admin case is removed, leaving 11 cases.
 
 | Choice 1 | Choice 2 | Preconditions | Expected Response | Expected Status |
 |---|---|---|---|---|
