@@ -18,14 +18,23 @@ Choices and representative values:
 | PIN | 5 digits, 4 digits, 6 digits, contains letters, number instead of string, missing |
 
 
-| Choice 1 | Choice 2 | Preconditions | Expected Response | Expected Status |
-|---|---|---|---|---|
-| Role: customer, valid phone (013), other fields valid | Name, email, phone, password, PIN all valid | None | Registered successfully | 201 |
-| Role: admin | Other fields valid | None | role must be one of customer, agent, merchant | 400 |
-| Phone: 0121…, 10 digits, 12 digits | Other fields valid | Phone not in use | phone must be a valid 11-digit Bangladeshi mobile number | 400 |
-| Password: 5 characters | Other fields valid | None | Password must be at least 6 characters long | 400 |
-| PIN: 4 digits, 6 digits, letters, number type | Other fields valid | None | PIN must be exactly 5 digits | 400 |
-| Phone or email already in use | Other fields valid | Existing fixture user | Phone/Email already in use | 409 |
+| Choice 1: Role | Choice 2: Name | Choice 3: Email | Choice 4: Phone | Choice 5: Password | Choice 6: PIN | Expected Response | Expected Status |
+|---|---|---|---|---|---|---|---|
+| customer | Alice Rahman | alice@example.com | 01311111111 | pass123 | 12345 | User object with role customer, status active, kycStatus unverified, tier BASIC | 201 |
+| agent | Rahim Uddin | rahim@example.com | 01911111111 | pass123 | 12345 | User object with role agent, status active, tier BASIC | 201 |
+| merchant | Shop Ltd | shop@example.com | 01711111111 | pass123 | 12345 | User object with role merchant, status active, tier BASIC | 201 |
+| admin | Alice Rahman | admin.try@example.com | 01311112222 | pass123 | 12345 | "role must be one of customer, agent, merchant" | 400 |
+| customer | (missing) | alice2@example.com | 01311113333 | pass123 | 12345 | "name, email, phone, password, pin and role are required" | 400 |
+| customer | Alice Rahman | alice@example.com (already registered) | 01311114444 | pass123 | 12345 | "Email already in use" | 409 |
+| customer | Alice Rahman | new2@example.com | 01311111111 (already registered) | pass123 | 12345 | "Phone already in use" | 409 |
+| customer | Alice Rahman | new3@example.com | 01211116666 | pass123 | 12345 | "phone must be a valid 11-digit Bangladeshi mobile number" | 400 |
+| customer | Alice Rahman | new4@example.com | 0131111777 (10 digits) | pass123 | 12345 | "phone must be a valid 11-digit Bangladeshi mobile number" | 400 |
+| customer | Alice Rahman | new5@example.com | 013111178889 (12 digits) | pass123 | 12345 | "phone must be a valid 11-digit Bangladeshi mobile number" | 400 |
+| customer | Alice Rahman | new6@example.com | 01311116666 | abc12 (5 characters) | 12345 | "Password must be at least 6 characters long" | 400 |
+| customer | Alice Rahman | new7@example.com | 01311117777 | pass123 | 1234 (4 digits) | "PIN must be exactly 5 digits" | 400 |
+| customer | Alice Rahman | new8@example.com | 01311118888 | pass123 | 123456 (6 digits) | "PIN must be exactly 5 digits" | 400 |
+| customer | Alice Rahman | new9@example.com | 01311119999 | pass123 | abcde (letters) | "PIN must be exactly 5 digits" | 400 |
+| customer | Alice Rahman | new10@example.com | 01311110000 | pass123 | 12345 sent as a number, not a string | Confirm with the spec, which doesn't say whether a number is rejected | To confirm |
 
 ---
 ### 1.2 POST /auth/login
@@ -40,14 +49,20 @@ Choices and representative values:
 
 Before CIT there are 24 combinations (4 × 3 × 2). After CIT there are 12. Admin accounts can't be suspended, so the admin case is removed, leaving 11 cases.
 
-| Choice 1 | Choice 2 | Preconditions | Expected Response | Expected Status |
+| Choice 1: Email | Choice 2: Password | Choice 3: Account status | Expected Response | Expected Status |
 |---|---|---|---|---|
-| Customer, correct password | Active or suspended | Customer exists | Token returned | 200 |
-| Admin, correct password | Active | Seeded admin exists | Token returned | 200 |
-| Unknown email | Correct password | None | Invalid credentials | 401 |
-| Customer, wrong password | Active | Customer exists | Invalid credentials | 401 |
-| Email or password missing | Other field valid | None | email and password are required | 400 |
-| Customer email with admin password | None | Customer and admin exist | Invalid credentials | 401 |
+| alice@example.com (customer) | pass123 (correct) | active | Token returned | 200 |
+| suspended.customer@example.com (customer) | pass123 (correct) | suspended | Token returned, since suspended users can log in | 200 |
+| alice@example.com (customer) | wrongpass (wrong) | active | "Invalid credentials" | 401 |
+| suspended.customer@example.com (customer) | wrongpass (wrong) | suspended | "Invalid credentials" | 401 |
+| alice@example.com (customer) | (missing) | active | "email and password are required" | 400 |
+| admin@wallet.lab (admin) | admin123 (correct) | active | Token returned | 200 |
+| admin@wallet.lab (admin) | wrongpass (wrong) | active | "Invalid credentials" | 401 |
+| admin@wallet.lab (admin) | (missing) | active | "email and password are required" | 400 |
+| nobody@example.com (unknown) | pass123 (correct) | not applicable | "Invalid credentials" | 401 |
+| nobody@example.com (unknown) | wrongpass (wrong) | not applicable | "Invalid credentials" | 401 |
+| (missing) | pass123 (correct) | active | "email and password are required" | 400 |
+| alice@example.com (customer) | admin123 (admin's password) | active | "Invalid credentials" | 401 |
 
 ---
 ### 1.3 GET /me
@@ -61,13 +76,14 @@ Choices and representative values:
 | Account status | active, suspended |
 
 
-| Choice 1 | Choice 2 | Preconditions | Expected Response | Expected Status |
+
+| Choice 1: Token | Choice 2: Account role | Choice 3: Account status | Expected Response | Expected Status |
 |---|---|---|---|---|
-| Active customer token | Role customer, status active | Customer logged in | User object for the customer | 200 |
-| Admin token | Role admin, status active | Admin logged in | User object for the admin | 200 |
-| Suspended customer token | Role customer, status suspended | Customer suspended | User object for the customer | 200 |
-| No Authorization header | None | None | Missing token | 401 |
-| Malformed token | None | None | invalid token | 401 |
+| Active customer token (alice@example.com) | customer | active | User object with id, name "Alice Rahman", email alice@example.com, role customer, status active, kycStatus unverified, tier BASIC | 200 |
+| Admin token (admin@wallet.lab) | admin | active | User object with role admin and status active | 200 |
+| Suspended customer token (suspended.customer@example.com) | customer | suspended | User object with status suspended | 200 |
+| No Authorization header | not applicable | not applicable | "Missing token" | 401 |
+| Malformed token (eyJbad.token) | not applicable | not applicable | Error message  | 401  |
 
 ---
 
@@ -84,17 +100,22 @@ Choices and representative values:
 
 
 
-| Choice 1 | Choice 2 | Preconditions | Expected Response | Expected Status |
-|---|---|---|---|---|
-| Customer, agent or merchant token, correct currentPin, valid newPin | Counter 0 | Dedicated user with known PIN | PIN changed | 200 |
-| No token | Other fields valid | None | Missing token | 401 |
-| Admin token | Other fields valid | Seeded admin | Admin accounts do not have a PIN | 403 |
-| currentPin or newPin missing | Other field valid | None | currentPin and newPin are required | 400 |
-| newPin is 4 digits, or contains letters | Other fields valid | None | PIN must be exactly 5 digits | 400 |
-| newPin equals currentPin | Other fields valid | None | New PIN must be different from the current PIN | 400 |
-| Wrong currentPin | Counter 0 to 3 | Dedicated user | Wrong PIN gives 401. Third wrong attempt locks. | 401, then 403 when locked |
-| Correct currentPin while locked | Counter locked | Locked user | PIN is locked | 403 |
-| Correct currentPin after a wrong attempt | Counter 1 or 2 | Dedicated user | Counter clears, PIN changed | 200 |
+| Choice 1: Token | Choice 2: currentPin | Choice 3: newPin | Choice 4: Lockout counter | Expected Response | Expected Status |
+|---|---|---|---|---|---|
+| customerToken (pinuser.customer@example.com) | 12345 (correct) | 54321 (valid) | 0 | "pin changed" | 200 |
+| agentToken (pinuser.agent@example.com) | 12345 (correct) | 54321 (valid) | 0 | "pin changed" | 200 |
+| merchantToken (pinuser.merchant@example.com) | 12345 (correct) | 54321 (valid) | 0 | "pin changed" | 200 |
+| No Authorization header | 12345 (correct) | 54321 (valid) | 0 | "Missing token" | 401 |
+| adminToken (admin@wallet.lab) | 12345 (correct) | 54321 (valid) | not applicable | "Admin accounts do not have a PIN" | 403 |
+| customerToken | (missing) | 54321 (valid) | 0 | "currentPin and newPin are required" | 400 |
+| customerToken | 12345 (correct) | (missing) | 0 | "currentPin and newPin are required" | 400 |
+| customerToken | 12345 (correct) | 1234 (4 digits) | 0 | "PIN must be exactly 5 digits" | 400 |
+| customerToken | 12345 (correct) | abcde (letters) | 0 | "PIN must be exactly 5 digits" | 400 |
+| customerToken | 12345 (correct) | 12345 (same as currentPin) | 0 | "New PIN must be different from the current PIN" | 400 |
+| customerToken | 99999 (wrong) | 54321 (valid) | 0 to 1 (first wrong attempt) | Wrong-PIN message (the spec doesn't define the text, so confirm) | 401 |
+| customerToken (fresh user) | 99999 (wrong) three times in a row | 54321 (valid) | 0 to 3 (third wrong attempt locks) | Third attempt returns 401 (confirm against the spec) | 401 |
+| customerToken (locked user) | 12345 (correct) | 54321 (valid) | locked | "PIN is locked. Try again later." | 403 |
+| customerToken (fresh user) | 99999 (wrong) once, then 12345 (correct) | 54321 (valid) | 1 to cleared by correct PIN | "pin changed" | 200 |
 
 ---
 
@@ -112,16 +133,32 @@ Choices and representative values:
 
 All combinations: 5 × 4 × 5 × 9 × 6 = 5,400. Pairwise coverage on nidNumber × dateOfBirth gives 54 combinations. The other choices are covered by the cases below, where each case changes one choice from a valid baseline. 26 cases were executed.
 
-| Choice 1 | Choice 2 | Preconditions | Expected Response | Expected Status |
-|---|---|---|---|---|
-| Unverified or rejected customer, valid details (fullName 2 to 100 characters, NID 10, 13 or 17 digits, DOB valid and at least 18) | Other fields valid | Customer exists | Submitted | 201 |
-| No token, merchant, admin | Valid body | None | Only customer accounts can submit KYC / Missing token | 401 or 403 |
-| Suspended customer | Valid body | Customer suspended | Your account is suspended | 403 |
-| Submitted customer, verified customer | Valid body | KYC already submitted or verified | Already submitted or verified | 409 |
-| fullName missing, 1 character, 101 characters | Other fields valid | None | fullName, nidNumber and dateOfBirth are required / not defined in spec | 400 |
-| nidNumber with 9, 11, 18 digits, letters, missing | Other fields valid | None | nidNumber must be 10, 13 or 17 digits / required | 400 |
-| NID used by a submitted account | Other fields valid | Another account has submitted that NID | NID is already registered to another account | 409 |
-| dateOfBirth wrong format, impossible date, one day under 18, missing | Other fields valid | None | Matching date or age message | 400 |
+| Choice 1: Caller | Choice 2: Current KYC status | Choice 3: fullName | Choice 4: nidNumber | Choice 5: dateOfBirth | Expected Response | Expected Status |
+|---|---|---|---|---|---|---|
+| Customer A (new user, customerAToken) | unverified | "Alice Rahman" | 1000000001 (10 digits) | 1999-05-20 | KYC submitted, status submitted | 201 |
+| Customer B (rejected, customerBToken) | rejected | "Rahim Uddin" | 1000000002 (10 digits) | 1999-05-20 | Resubmitted, status submitted | 201 |
+| Customer C (new user) | unverified | "Al" (2 characters) | 1000000003 (10 digits) | 1999-05-20 | KYC submitted | 201 |
+| Customer D (new user) | unverified | 100-character name | 1000000004 (10 digits) | 1999-05-20 | KYC submitted, with the full 100-character fullName returned | 201 |
+| Customer E (new user) | unverified | "A" (1 character) | 1000000005 (10 digits) | 1999-05-20 | Length error. The spec doesn't define this message, so confirm | 400 |
+| Customer F (new user) | unverified | 101-character name | 1000000006 (10 digits) | 1999-05-20 | Length error. The spec doesn't define this message, so confirm | 400 |
+| Customer G (new user) | unverified | (missing) | 1000000007 (10 digits) | 1999-05-20 | "fullName, nidNumber and dateOfBirth are required" | 400 |
+| Customer H (new user) | unverified | "Alice Rahman" | 123456789 (9 digits) | 1999-05-20 | "nidNumber must be 10, 13 or 17 digits" | 400 |
+| Customer H (new user) | unverified | "Alice Rahman" | 12345678901 (11 digits) | 1999-05-20 | "nidNumber must be 10, 13 or 17 digits" | 400 |
+| Customer H (new user) | unverified | "Alice Rahman" | 123456789012345678 (18 digits) | 1999-05-20 | "nidNumber must be 10, 13 or 17 digits" | 400 |
+| Customer H (new user) | unverified | "Alice Rahman" | 12345abcde (letters) | 1999-05-20 | "nidNumber must be 10, 13 or 17 digits" | 400 |
+| Customer H (new user) | unverified | "Alice Rahman" | (missing) | 1999-05-20 | "fullName, nidNumber and dateOfBirth are required" | 400 |
+| Customer I (new user) | unverified | "Alice Rahman" | 1000000001 (already used by Customer A's submission) | 1999-05-20 | "NID is already registered to another account" | 409 |
+| Customer J (new user) | unverified | "Alice Rahman" | 1000000008 (10 digits) | 2008-12-18 (exactly 18 today) | KYC submitted | 201 |
+| Customer K (new user) | unverified | "Alice Rahman" | 1000000009 (10 digits) | 2008-12-19 (one day under 18) | "You must be at least 18 years old" | 400 |
+| Customer L (new user) | unverified | "Alice Rahman" | 1000000010 (10 digits) | 18-12-1999 (wrong format) | "dateOfBirth must be a valid date in YYYY-MM-DD format" | 400 |
+| Customer M (new user) | unverified | "Alice Rahman" | 1000000011 (10 digits) | 2001-02-30 (impossible date) | "dateOfBirth must be a valid date in YYYY-MM-DD format" | 400 |
+| Customer N (new user) | unverified | "Alice Rahman" | 1000000012 (10 digits) | (missing) | "fullName, nidNumber and dateOfBirth are required" | 400 |
+| No token | not applicable | "Alice Rahman" | 1000000013 (10 digits) | 1999-05-20 | "Missing token" | 401 |
+| Merchant (merchantToken) | not applicable | "Alice Rahman" | 1000000013 (10 digits) | 1999-05-20 | "Only customer accounts can submit KYC" | 403 |
+| Admin (adminToken) | not applicable | "Alice Rahman" | 1000000013 (10 digits) | 1999-05-20 | "Only customer accounts can submit KYC" | 403 |
+| Suspended customer (suspendedToken) | unverified | "Alice Rahman" | 1000000013 (10 digits) | 1999-05-20 | "Your account is suspended" | 403 |
+| Customer A after its own submission | submitted | "Alice Rahman" | 1000000014 (10 digits) | 1999-05-20 | "KYC is already submitted and awaiting review" | 409 |
+| Verified customer (customerVToken) | verified | "Alice Rahman" | 1000000015 (10 digits) | 1999-05-20 | "KYC is already verified" | 409 |
 
 ---
 
