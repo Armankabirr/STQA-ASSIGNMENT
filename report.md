@@ -2,8 +2,6 @@
 
 
 
-# Auth
-
 ## 1. Test Plan
 
 ### 1.1 /auth/register
@@ -98,6 +96,35 @@ Choices and representative values:
 | Correct currentPin while locked | Counter locked | Locked user | PIN is locked | 403 |
 | Correct currentPin after a wrong attempt | Counter 1 or 2 | Dedicated user | Counter clears, PIN changed | 200 |
 
+---
+
+### 1.5 POST /kyc
+
+Choices and representative values:
+
+| Choice | Values |
+|---|---|
+| Caller | none, merchant, admin, active customer, suspended customer |
+| Current KYC status | unverified, rejected, submitted, verified |
+| fullName | 1 character, 2 characters, 100 characters, 101 characters, missing |
+| nidNumber | 10, 13, 17, 9, 11, 18 digits, letters, missing, NID used by a submitted account |
+| dateOfBirth | normal date, exactly 18 years old today, one day under 18, wrong format, impossible date, missing |
+
+All combinations: 5 × 4 × 5 × 9 × 6 = 5,400. Pairwise coverage on nidNumber × dateOfBirth gives 54 combinations. The other choices are covered by the cases below, where each case changes one choice from a valid baseline. 26 cases were executed.
+
+| Choice 1 | Choice 2 | Preconditions | Expected Response | Expected Status |
+|---|---|---|---|---|
+| Unverified or rejected customer, valid details (fullName 2 to 100 characters, NID 10, 13 or 17 digits, DOB valid and at least 18) | Other fields valid | Customer exists | Submitted | 201 |
+| No token, merchant, admin | Valid body | None | Only customer accounts can submit KYC / Missing token | 401 or 403 |
+| Suspended customer | Valid body | Customer suspended | Your account is suspended | 403 |
+| Submitted customer, verified customer | Valid body | KYC already submitted or verified | Already submitted or verified | 409 |
+| fullName missing, 1 character, 101 characters | Other fields valid | None | fullName, nidNumber and dateOfBirth are required / not defined in spec | 400 |
+| nidNumber with 9, 11, 18 digits, letters, missing | Other fields valid | None | nidNumber must be 10, 13 or 17 digits / required | 400 |
+| NID used by a submitted account | Other fields valid | Another account has submitted that NID | NID is already registered to another account | 409 |
+| dateOfBirth wrong format, impossible date, one day under 18, missing | Other fields valid | None | Matching date or age message | 400 |
+
+---
+
 ## 2. Test Cases
 
 ### 2.1 /auth/register
@@ -177,13 +204,46 @@ Choices and representative values:
 | 8cd401 | newPin has 4 digits | POST /me/pin | Dedicated customer | Send newPin 1234 | 400, PIN must be exactly 5 digits | 400 Bad Request | Pass |
 | 6e3ee3 | newPin contains letters | POST /me/pin | Dedicated customer | Send newPin 12a45 | 400, PIN must be exactly 5 digits | 400 Bad Request | Pass |
 | 0f709e | newPin same as currentPin | POST /me/pin | Dedicated customer, PIN 12345 | Send currentPin 12345 and newPin 12345 | 400, New PIN must be different from the current PIN | 400 Bad Request | Pass |
-| 6634ee | Wrong currentPin, counter 0 to 1 | POST /me/pin | Dedicated customer, counter 0 | Send currentPin 99999 | 401, not defined in spec | 401 Unauthorized, message "Incorrect PIN" | Pass (status) |
-| 33b7fe | Lockout, wrong attempt 1 | POST /me/pin | Dedicated lockout user, counter 0 | Send currentPin 99999 | 401, not defined in spec | 401 Unauthorized | Pass (status) |
-| 05ce6c | Lockout, wrong attempt 2 | POST /me/pin | Same user, counter 1 | Send currentPin 88888 | 401, not defined in spec | 401 Unauthorized | Pass (status) |
+| 6634ee | Wrong currentPin, counter 0 to 1 | POST /me/pin | Dedicated customer, counter 0 | Send currentPin 99999 | 401, not defined in spec | 401 Unauthorized, message "Incorrect PIN" | Pass |
+| 33b7fe | Lockout, wrong attempt 1 | POST /me/pin | Dedicated lockout user, counter 0 | Send currentPin 99999 | 401, not defined in spec | 401 Unauthorized | Pass  |
+| 05ce6c | Lockout, wrong attempt 2 | POST /me/pin | Same user, counter 1 | Send currentPin 88888 | 401, not defined in spec | 401 Unauthorized | Pass  |
 | b6df2e | Lockout, wrong attempt 3 | POST /me/pin | Same user, counter 2 | Send currentPin 77777 | 401 or 403 | 401 Unauthorized | Pass |
 | f5dc0a | Correct PIN while locked | POST /me/pin | Same user, locked | Send correct currentPin 12345 | 403, PIN is locked | 403 Forbidden, "PIN is locked. Try again later." | Pass |
 | 0fb1e9 | Recovery: counter clears after correct PIN | POST /me/pin | Dedicated recovery user, PIN 12345 | Wrong 99999, wrong 88888, then correct 12345 with newPin 54321 | 200, pin changed, counter cleared | 200 OK, pin changed | Pass |
-| 762a87 | Recovery: counter restarts at 0 | POST /me/pin | Same recovery user, PIN now 54321 | Send wrong currentPin 77777 | 401, not defined in spec | 401 Unauthorized | Pass (status) |
+| 762a87 | Recovery: counter restarts at 0 | POST /me/pin | Same recovery user, PIN now 54321 | Send wrong currentPin 77777 | 401, not defined in spec | 401 Unauthorized | Pass |
+
+---
+
+### 2.5 POST /kyc
+
+| ID | Short Title | Endpoint | Pre-conditions | Steps | Expected Status Code + Result | Actual Status Code + Result | Verdict |
+|---|---|---|---|---|---|---|---|
+| c075c4 | Unverified customer, 2-character name, 13-digit NID, normal DOB | POST /kyc | Unverified customer | Send valid body | 201, submitted | 201 Created | Pass |
+| 9cbaea | Unverified customer, 100-character name, 17-digit NID, DOB exactly 18 today | POST /kyc | Unverified customer | Send valid body | 201, submitted, fullName stored as sent | 201 Created, fullName returned as 100 characters | pass |
+| c0c240 | Unverified customer, 2-character name, 10-digit NID, DOB exactly 18 today | POST /kyc | Unverified customer | Send valid body | 201, submitted | 201 Created | Pass |
+| d0a0e6 | Rejected customer, 100-character name, 17-digit NID, DOB exactly 18 today | POST /kyc | Customer rejected by admin | Send valid body | 201, resubmitted | 201 Created | Pass |
+| f72809 | Rejected customer, 2-character name, 13-digit NID, normal DOB | POST /kyc | Customer rejected by admin | Send valid body | 201, resubmitted | 201 Created | Pass |
+| c38f30 | Rejected customer, 2-character name, 10-digit NID, normal DOB | POST /kyc | Customer rejected by admin | Send valid body | 201, resubmitted | 201 Created | Pass |
+| 83f9c8 | No token | POST /kyc | None | Send valid body with no Authorization header | 401, Missing token | 401 Unauthorized | Pass |
+| a106d1 | Merchant caller | POST /kyc | Merchant logged in | Send valid body with merchant token | 403, Only customer accounts can submit KYC | 403 Forbidden | Pass |
+| 83f14a | Admin caller | POST /kyc | Seeded admin | Send valid body with admin token | 403, Only customer accounts can submit KYC | 403 Forbidden | Pass |
+| 60c978 | Suspended customer | POST /kyc | Customer suspended | Send valid body with suspended customer token | 403, Your account is suspended | 403 Forbidden | Pass |
+| 09bd44 | Customer already submitted | POST /kyc | Submitted customer | Send valid body | 409, KYC is already submitted and awaiting review | 409 Conflict | Pass |
+| 11a113 | Customer already verified | POST /kyc | Verified customer | Send valid body | 409, KYC is already verified | 409 Conflict | Pass |
+| c9f80c | fullName 1 character | POST /kyc | Unverified customer | Send valid body with a 1-character fullName | 400, not defined in spec (spec gives 2 to 100 characters) | 400 Bad Request | Pass |
+| 89281a | fullName 101 characters | POST /kyc | Unverified customer | Send valid body with a 101-character fullName | 400, not defined in spec (spec gives 2 to 100 characters) | 400 Bad Request | Pass |
+| 119330 | fullName missing | POST /kyc | Unverified customer | Send body without fullName | 400, fullName, nidNumber and dateOfBirth are required | 400 Bad Request | Pass |
+| 610ab7 | NID with 9 digits | POST /kyc | Unverified customer | Send nidNumber with 9 digits | 400, nidNumber must be 10, 13 or 17 digits | 400 Bad Request | Pass |
+| 79345c | NID with 11 digits | POST /kyc | Unverified customer | Send nidNumber with 11 digits | 400, nidNumber must be 10, 13 or 17 digits | 400 Bad Request | Pass |
+| b187a2 | NID with 18 digits | POST /kyc | Unverified customer | Send nidNumber with 18 digits | 400, nidNumber must be 10, 13 or 17 digits | 400 Bad Request | Pass |
+| 1f6610 | NID with letters | POST /kyc | Unverified customer | Send nidNumber 12345abcde | 400, nidNumber must be 10, 13 or 17 digits | 400 Bad Request | Pass |
+| d7f19f | NID missing | POST /kyc | Unverified customer | Send body without nidNumber | 400, fullName, nidNumber and dateOfBirth are required | 400 Bad Request | Pass |
+| a70019 | NID used by a submitted account | POST /kyc | Another account has submitted that NID | Send valid body with the same NID | 409, NID is already registered to another account | 409 Conflict | Pass |
+| 7dce40 | DOB in wrong format | POST /kyc | Unverified customer | Send dateOfBirth 20-05-1999 | 400, dateOfBirth must be a valid date in YYYY-MM-DD format | 400 Bad Request | Pass |
+| 0339ef | DOB impossible date | POST /kyc | Unverified customer | Send dateOfBirth 1999-02-30 | 400, dateOfBirth must be a valid date in YYYY-MM-DD format | 400 Bad Request | Pass |
+| 1d75f6 | DOB one day under 18 | POST /kyc | Unverified customer | Send dateOfBirth one day under 18 | 400, You must be at least 18 years old | 400 Bad Request | Pass |
+| b430b0 | DOB missing | POST /kyc | Unverified customer | Send body without dateOfBirth | 400, fullName, nidNumber and dateOfBirth are required | 400 Bad Request | Pass |
+| 2882c3 | Customer rejected earlier, NID used by a rejected account | POST /kyc | Another account was rejected with that NID | Send valid body with that NID | 201, NID not blocked | 201 Created | Pass |
 
 ---
 
@@ -265,7 +325,12 @@ No defects were confirmed for `POST /me/pin`.
 
 ---
 
+### 3.4 POST /kyc
+No defects are confirmed for `POST /kyc`
+
+---
+
 ## 4. Individual Reflections
 
-**Arman Kabir (0112230478): POST /auth/register** accepts invalid phone numbers, 5-character passwords and case-sensitive emails POST /auth/login** I used CIT to reduce 24 combinations to 11 cases. All 11 passed, GET /me**, POST /me/pin**
+**Arman Kabir (0112230478): POST /auth/register** accepts invalid phone numbers, 5-character passwords and case-sensitive emails POST /auth/login** I used CIT to reduce 24 combinations to 11 cases. All 11 passed, GET /me**, POST /me/pin**, POST /kyc**
 
