@@ -314,6 +314,55 @@ Choices:
 
 ---
 
+### 1.10 POST /transactions/merchant-payment
+
+Choices:
+
+| Choice | Values |
+|---|---|
+| 1. Caller and tier | none, agent, merchant, admin, BASIC customer, FULL customer, suspended customer |
+| 2. Merchant target | active merchant, customer's phone, agent's phone, suspended merchant, unregistered phone, missing |
+| 3. Amount | missing, 0, 100.5, 999, 1000, 10050, 100000, 1000000, 2000000 |
+| 4. PIN | correct, wrong, locked, 4 digits |
+| 5. Reference | missing, "Order #881" |
+| 6. Balance | enough for amount, not enough |
+| 7. Usage | under limits, over limits |
+
+Idempotency-Key is left out, as for the other money-movement endpoints.
+
+| Choice 1: Caller and tier | Choice 2: Merchant target | Choice 3: Amount | Choice 4: PIN | Choice 5: Reference | Choice 6: Balance | Choice 7: Usage | Expected Response | Expected Status |
+|---|---|---|---|---|---|---|---|---|
+| BASIC customer | active merchant | 1000 | correct | missing | enough | under limits | Fee 10, merchant +990, customer −1000 | 201 |
+| BASIC customer | active merchant | 10050 | correct | Order #881 | enough | under limits | Fee 101 (rounds half up), merchant +9949, customer −10050 | 201 |
+| BASIC customer | active merchant | 100000 | correct | missing | enough | under limits | Fee 1000, merchant +99000, customer −100000 | 201 |
+| BASIC customer | active merchant | 100000 | correct | Order #881 | enough | under limits | Fee 1000, merchant +99000, customer −100000 | 201 |
+| FULL customer | active merchant | 1000 | correct | Order #881 | enough | under limits | Fee 10, merchant +990, customer −1000 | 201 |
+| FULL customer | active merchant | 10050 | correct | missing | enough | under limits | Fee 101, merchant +9949, customer −10050 | 201 |
+| FULL customer | active merchant | 100000 | correct | Order #881 | enough | under limits | Fee 1000, merchant +99000, customer −100000 | 201 |
+| FULL customer | active merchant | 1000000 | correct | missing | enough | under limits | Fee 10000 (cap), merchant +990000, customer −1000000 | 201 |
+| FULL customer | active merchant | 2000000 | correct | missing | enough | under limits | Fee 10000 (cap), merchant +1990000, customer −2000000 | 201 |
+| none | active merchant | 1000 | correct | missing | enough | under limits | Missing token | 401 |
+| agent | active merchant | 1000 | correct | missing | enough | under limits | Only customer accounts can pay merchants | 403 |
+| merchant | active merchant | 1000 | correct | missing | enough | under limits | Only customer accounts can pay merchants | 403 |
+| admin | active merchant | 1000 | correct | missing | enough | under limits | Only customer accounts can pay merchants | 403 |
+| suspended customer | active merchant | 1000 | correct | missing | enough | under limits | Your account is suspended (status to confirm with instructor) | 403 |
+| BASIC customer | missing | 1000 | correct | missing | enough | under limits | merchantPhone, amount and pin are required | 400 |
+| BASIC customer | active merchant | missing | correct | missing | enough | under limits | merchantPhone, amount and pin are required | 400 |
+| BASIC customer | active merchant | 1000 | missing | missing | enough | under limits | merchantPhone, amount and pin are required | 400 |
+| BASIC customer | active merchant | 0 | correct | missing | enough | under limits | amount must be a positive integer (poisha) | 400 |
+| BASIC customer | active merchant | 100.5 | correct | missing | enough | under limits | amount must be a positive integer (poisha) | 400 |
+| BASIC customer | active merchant | 999 | correct | missing | enough | under limits | amount must be at least 1000 | 400 |
+| BASIC customer | suspended merchant | 1000 | correct | missing | enough | under limits | Recipient account is suspended | 400 |
+| BASIC customer | unregistered phone | 1000 | correct | missing | enough | under limits | Merchant not found | 404 |
+| BASIC customer | customer's phone | 1000 | correct | missing | enough | under limits | Payment target must be a merchant account | 400 |
+| BASIC customer | agent's phone | 1000 | correct | missing | enough | under limits | Payment target must be a merchant account | 400 |
+| BASIC customer | active merchant | 1000 | wrong (99999) | missing | enough | under limits | Incorrect PIN (not defined in spec) | 401 |
+| BASIC customer | active merchant | 1000 | 4 digits (1234) | missing | enough | under limits | PIN must be exactly 5 digits | 400 |
+| BASIC customer | active merchant | 1000 | locked | missing | enough | under limits | PIN is locked. Try again later. | 403 |
+| BASIC customer | active merchant | 1000 | correct | missing | not enough | under limits | Insufficient balance | 400 |
+| BASIC customer | active merchant | 1000000 | correct | missing | enough | under limits | Per-transaction limit exceeded | 400 |
+| FULL customer | active merchant | 2600000 | correct | missing | enough | under limits | Per-transaction limit exceeded | 400 |
+
 ## 2. Test Cases
 
 ### 2.1 /auth/register
@@ -559,6 +608,43 @@ Choices:
 | a10d07 | Daily limit exceeded | POST /transactions/cash-out | Sender near 1,000,000 daily | Send amount that exceeds daily limit | 400, Daily limit exceeded (not defined in spec) | 400 Bad Request, Per-transaction limit exceeded | pass|
 | 808886 | Monthly limit exceeded | POST /transactions/cash-out | Sender near 3,000,000 monthly | Send amount that exceeds monthly limit | 400, Monthly limit exceeded (not defined in spec) | 400 Bad Request, Per-transaction limit exceeded | pass |
 | 229ac6 | FULL amount over FULL per-transaction limit | POST /transactions/cash-out | FULL sender | Send 2500001 | 400, Per-transaction limit exceeded | 400 Bad Request, Per-transaction limit exceeded | Pass |
+
+---
+
+### 2.10 POST /transactions/merchant-payment
+
+| ID | Short Title | Endpoint | Pre-conditions | Steps | Expected Status Code + Result | Actual Status Code + Result | Verdict |
+|---|---|---|---|---|---|---|---|
+| 7dedd5 | BASIC customer, amount 1000 | POST /transactions/merchant-payment | BASIC customer with enough balance | Pay 1000 to active merchant, no reference | 201, fee 10, merchant +990, customer −1000 | 201 Created, merchant +1000 | Fail |
+| 59c0ad | BASIC customer, amount 10050 | POST /transactions/merchant-payment | BASIC customer with enough balance | Pay 10050 with "Order #881" | 201, fee 101, merchant +9949, customer −10050 | 201 Created, fee 100, merchant +10050 | Fail |
+| 5f501c | BASIC customer, amount 100000 | POST /transactions/merchant-payment | BASIC customer with enough balance | Pay 100000, no reference | 201, fee 1000, merchant +99000 | 201 Created, merchant +100000 | Fail |
+| ae5a3e | BASIC customer, amount 100000 with reference | POST /transactions/merchant-payment | BASIC customer with enough balance | Pay 100000 with "Order #881" | 201, fee 1000, merchant +99000 | 201 Created, merchant +100000 | Fail |
+| 70186a | FULL customer, amount 1000 | POST /transactions/merchant-payment | FULL customer with enough balance | Pay 1000 with "Order #881" | 201, fee 10, merchant +990 | 201 Created, merchant +1000 | Fail |
+| 41790e | FULL customer, amount 10050 | POST /transactions/merchant-payment | FULL customer with enough balance | Pay 10050, no reference | 201, fee 101, merchant +9949 | 201 Created, fee 100, merchant +10050 | Fail |
+| 13be5d | FULL customer, amount 100000 | POST /transactions/merchant-payment | FULL customer with enough balance | Pay 100000 with "Order #881" | 201, fee 1000, merchant +99000 | 201 Created, merchant +100000 | Fail |
+| 712a5a | FULL customer, amount 1000000 | POST /transactions/merchant-payment | FULL customer with enough balance | Pay 1000000, no reference | 201, fee 10000 (cap), merchant +990000 | 201 Created, fee 10000, merchant +1000000 | Fail |
+| 5ded54 | FULL customer, amount 2000000 | POST /transactions/merchant-payment | FULL customer with enough balance | Pay 2000000, no reference | 201, fee 10000 (cap), merchant +1990000 | 201 Created, merchant +2000000 | Fail |
+| 9043c1 | No token | POST /transactions/merchant-payment | None | Send valid body with no Authorization header | 401, Missing token | 401 Unauthorized, Missing token | Pass |
+| 23f927 | Agent caller | POST /transactions/merchant-payment | Agent logged in | Send valid body with agent token | 403, Only customer accounts can pay merchants | 403 Forbidden, same message | Pass |
+| 1f283b | Merchant caller | POST /transactions/merchant-payment | Merchant logged in | Send valid body with merchant token | 403, Only customer accounts can pay merchants | 403 Forbidden, same message | Pass |
+| ba175d | Admin caller | POST /transactions/merchant-payment | Seeded admin | Send valid body with admin token | 403, Only customer accounts can pay merchants | 403 Forbidden, same message | Pass |
+| 22b453 | Suspended customer | POST /transactions/merchant-payment | Customer suspended | Send valid body with suspended token | Rejected, status to confirm with instructor | 403 Forbidden, Your account is suspended | Pass (status) |
+| 5862d5 | merchantPhone missing | POST /transactions/merchant-payment | None | Send body without merchantPhone | 400, merchantPhone, amount and pin are required | 400 Bad Request, same message | Pass |
+| eaae27 | amount missing | POST /transactions/merchant-payment | None | Send body without amount | 400, merchantPhone, amount and pin are required | 400 Bad Request, same message | Pass |
+| 3e7043 | pin missing | POST /transactions/merchant-payment | None | Send body without pin | 400, merchantPhone, amount and pin are required | 400 Bad Request, same message | Pass |
+| 9b0afa | amount 0 | POST /transactions/merchant-payment | None | Send amount 0 | 400, amount must be a positive integer (poisha) | 500 Internal Server Error | Fail |
+| 2107cd | amount 100.5 | POST /transactions/merchant-payment | None | Send amount 100.5 | 400, amount must be a positive integer (poisha) | 400 Bad Request, same message | Pass |
+| f437ff | amount 999 | POST /transactions/merchant-payment | None | Send amount 999 | 400, amount must be at least 1000 | 400 Bad Request, amount must be at least 1000 | Pass |
+| 9836bf | Suspended merchant | POST /transactions/merchant-payment | Merchant suspended | Send to suspended merchant | 400, Recipient account is suspended | 400 Bad Request, same message | Pass |
+| 8db186 | Unregistered merchant phone | POST /transactions/merchant-payment | None | Send to unregistered phone | 404, Merchant not found | 404 Not Found, Merchant not found | Pass |
+| 309212 | Target is a customer | POST /transactions/merchant-payment | None | Send to customer's phone | 400, Payment target must be a merchant account | 400 Bad Request, same message | Pass |
+| f34605 | Target is an agent | POST /transactions/merchant-payment | None | Send to agent's phone | 400, Payment target must be a merchant account | 400 Bad Request, same message | Pass |
+| 8ca329 | Wrong PIN | POST /transactions/merchant-payment | Customer PIN 12345 | Send with pin 99999 | 401 or 403, to confirm with instructor | 401 Unauthorized, Incorrect PIN | Pass (status) |
+| 657111 | PIN with 4 digits | POST /transactions/merchant-payment | None | Send pin 1234 | 400, PIN must be exactly 5 digits | 400 Bad Request, same message | Pass |
+| 7638c0 | Locked PIN | POST /transactions/merchant-payment | Customer locked after three wrong attempts | Send correct PIN | 403, PIN is locked. Try again later. | 403 Forbidden, PIN is locked. Try again later. (response block is duplicated, see notes) | Pass |
+| 5a723b | Balance below amount | POST /transactions/merchant-payment | Customer balance below 1000 | Send amount 1000 | 400, Insufficient balance | 400 Bad Request, Insufficient balance | Pass |
+| c45310 | BASIC amount over per-transaction limit | POST /transactions/merchant-payment | BASIC customer | Send 1000000 | 400, Per-transaction limit exceeded | 400 Bad Request, Per-transaction limit exceeded | Pass |
+| e1639d | FULL amount over per-transaction limit | POST /transactions/merchant-payment | FULL customer | Send 2600000 | 400, Per-transaction limit exceeded | 400 Bad Request, Per-transaction limit exceeded | Pass |
 
 ## 3. Defect Reports
 
@@ -806,6 +892,9 @@ No defects are confirmed for `GET /kyc`
 
 **Actual:** 500 `Internal server error`.
 
+---
+
+### 3.10 POST /transactions/merchant-payment
 
 ## 4. Individual Reflections
 
