@@ -406,6 +406,100 @@ Idempotency-Key is left out, as for the other money-movement endpoints.
 
 ---
 
+### 1.12 GET /transactions
+
+Choices:
+
+| Choice | Values |
+|---|---|
+| 1. Caller | none, customer (sender), customer (receiver), unrelated customer, merchant (receiver), agent, admin |
+| 2. Sort | none, asc, desc, invalid value (sideways) |
+| 3. Filter | none, field with value, field without value, value without field, invalid field (nonsense) |
+| 4. Filter field | type, status, fromUserId, amount, createdAt (other allowed fields covered by pairwise) |
+
+| Choice 1: Caller | Choice 2: Sort | Choice 3: Filter | Expected Response | Expected Status |
+|---|---|---|---|---|
+| custA (sender) | none | none | Includes the send. Every item has custA as fromUserId or toUserId | 200 |
+| custA (sender) | asc | none | Ordered by createdAt, oldest first | 200 |
+| merchant (receiver) | desc | none | Ordered by createdAt, newest first. Includes merchant payments and refunds | 200 |
+| custA (sender) | none | type=send | Every item has type send | 200 |
+| admin | none | status=reversed | Only reversed transactions, including mpTxnReversed | 200 |
+| custB (receiver) | none | amount=10050 | Only items with amount 10050 | 200 |
+| admin | none | none | Includes transactions between other users | 200 |
+| agent | desc | fromUserId=agentId | Only items where the agent is the sender | 200 |
+| none | none | none | Missing token | 401 |
+| custA (sender) | sideways | none | sort_by must be asc or desc | 400 |
+| custA (sender) | none | filter_field=type, no value | filter_field and filter_value must be provided together | 400 |
+| custA (sender) | none | filter_value=send, no field | filter_field and filter_value must be provided together | 400 |
+| custA (sender) | none | filter_field=nonsense, value x | Error lists the allowed fields | 400 |
+| custC (unrelated) | none | none | No transaction where custC is not a party | 200 |
+| agent | none | filter_field=type, value refund | Empty array (agent isn't in any refund) | 200 |
+| custA (sender) | none | filter_field=status, value COMPLETED | Matches completed items (text filters are case-insensitive) | 200 |
+
+---
+
+### 1.13 GET /transactions/:id
+
+Choices:
+
+| Choice | Values |
+|---|---|
+| 1. Caller | none, sender, receiver, admin, unrelated customer, merchant who isn't a party |
+| 2. Transaction | send, merchant payment, refund, reversed merchant payment, unknown ID, malformed ID |
+| 3. Ledger visibility | caller's own entries only, all entries (admin) |
+
+The timeline is returned oldest first for every allowed caller.
+
+| Choice 1: Caller | Choice 2: Transaction | Choice 3: Ledger visibility | Expected Response | Expected Status |
+|---|---|---|---|---|
+| custA (sender) | send | own entries only | Ledger entries are only custA's. Timeline oldest first | 200 |
+| custB (receiver) | send | own entries only | Ledger entries are only custB's | 200 |
+| admin | send | all entries | All ledger entries shown, including FEE_POOL | 200 |
+| merchant (receiver) | mpTxnPartial | own entries only | Ledger entries are only the merchant's. Timeline shows the payment event | 200 |
+| merchant (sender of refund) | refundId1 | own entries only | type is refund. Ledger entries are only the merchant's | 200 |
+| custA (receiver of refund) | refundId1 | own entries only | Ledger entries are only custA's | 200 |
+| admin | mpTxnReversed | all entries | status is reversed. Timeline includes a reversed event | 200 |
+| none | send | not applicable | Missing token | 401 |
+| custA | random UUID (not in database) | not applicable | Transaction not found | 404 |
+| custC (unrelated customer) | send | not applicable | You do not have permission to view this transaction | 403 |
+| second merchant | mpTxnPartial | not applicable | You do not have permission to view this transaction | 403 |
+| agent | send | not applicable | You do not have permission to view this transaction | 403 |
+| custA (sender) | mpTxnPartial (custA is not a party) | not applicable | You do not have permission to view this transaction | 403 |
+| custA | malformed ID (abc) | not applicable | Not defined in spec. A 500 is a defect | Not defined |
+
+---
+
+### 1.14 GET /transactions/:id/timeline
+
+Choices:
+
+| Choice | Values |
+|---|---|
+| 1. Caller | none, sender, receiver, admin, unrelated customer, non-party merchant or agent |
+| 2. Transaction | send, merchant payment, refund, reversed merchant payment, unknown ID, malformed ID |
+| 3. Sort | none, asc, desc, invalid value |
+| 4. Filter | none, valid field with value, field without value, value without field, invalid field name |
+| 5. Filter field | event, actorRole, actorId, transactionId, occurredAt |
+
+| Choice 1: Caller | Choice 2: Transaction | Choice 3: Sort | Choice 4: Filter | Expected Response | Expected Status |
+|---|---|---|---|---|---|
+| custA (sender) | sendTxnId | none | none | Array of events, oldest first by occurredAt | 200 |
+| custB (receiver) | sendTxnId | desc | none | Events newest first | 200 |
+| admin | mpTxnPartial | none | event=refunded | Only refunded events, one per refund | 200 |
+| merchant (receiver) | mpTxnPartial | none | none | Payment event and both refund events, in order | 200 |
+| admin | mpTxnReversed | none | none | Last event is reversed | 200 |
+| custA (refund receiver) | refundId1 | none | none | Timeline of the refund transaction | 200 |
+| custA (sender) | sendTxnId | none | actorRole=customer | Only events where actor role is customer | 200 |
+| merchant | mpTxnPartial | none | EVENT=REFUNDED | Same as refunded-only result (text filters case-insensitive) | 200 |
+| none | sendTxnId | none | none | Missing token | 401 |
+| custA | random valid UUID | none | none | Transaction not found | 404 |
+| custC (unrelated) | sendTxnId | none | none | You do not have permission to view this transaction | 403 |
+| agent (not a party) | sendTxnId | none | none | You do not have permission to view this transaction | 403 |
+| custA | sendTxnId | sideways | none | sort_by must be asc or desc | 400 |
+| custA | sendTxnId | none | event with no value | filter_field and filter_value must be provided together | 400 |
+| custA | sendTxnId | none | nonsense=x | 400, error lists the allowed fields | 400 |
+
+---
 
 ## 2. Test Cases
 
@@ -717,6 +811,74 @@ Idempotency-Key is left out, as for the other money-movement endpoints.
 | f48b5e | Locked PIN | POST /transactions/:id/refund | Merchant locked after three wrong attempts | Send with correct PIN | 403, PIN is locked. Try again later. | Message matches, status 403 | pass |
 | 5a723b | Merchant balance too low | POST /transactions/:id/refund | Merchant drained below amount minus feeReturned | Send refund of 3333 | 400, Insufficient balance | 400 Bad Request, Insufficient balance | Pass |
 
+---
+
+### 2.12 GET /transactions
+
+| ID | Short Title | Endpoint | Pre-conditions | Steps | Expected Status Code + Result | Actual Status Code + Result | Verdict |
+|---|---|---|---|---|---|---|---|
+| (not captured) | Sender sees own transactions | GET /transactions | custA has a send | Send GET /transactions with custAToken | 200, includes the send, every item involves custA | 200 OK | Pass |
+| (not captured) | Ascending order | GET /transactions?sort_by=asc | custA has transactions | Send with custAToken | 200, oldest first | 200 OK | Pass |
+| (not captured) | Descending order for merchant | GET /transactions?sort_by=desc | Merchant has payments and refunds | Send with merchantToken | 200, newest first | 200 OK | Pass |
+| (not captured) | Filter by type | GET /transactions?filter_field=type&filter_value=send | custA has a send | Send with custAToken | 200, all items type send | 200 OK | Pass |
+| (not captured) | Admin filter by status | GET /transactions?filter_field=status&filter_value=reversed | Reversed payment exists | Send with loginAdminToken | 200, only reversed items | 200 OK | Pass |
+| (not captured) | Receiver filter by amount | GET /transactions?filter_field=amount&filter_value=10050 | custB received 10050 | Send with custBToken | 200, only amount 10050 | 200 OK | Pass |
+| (not captured) | Admin sees all | GET /transactions | Transactions between other users exist | Send with loginAdminToken | 200, includes transactions not involving admin | 200 OK | Pass |
+| (not captured) | Agent filter by sender | GET /transactions?sort_by=desc&filter_field=fromUserId&filter_value=agentId | Agent has sent transactions | Send with agentToken | 200, only items where agent is sender | 200 OK | Pass |
+| d7fbe63a | No token | GET /transactions | None | Send with no Authorization header | 401, Missing token | 401 Unauthorized, Missing token | Pass |
+| 3295b2 | Invalid sort value | GET /transactions?sort_by=sideways | None | Send with custAToken | 400, sort_by must be asc or desc | 400 Bad Request, same message | Pass |
+| ace79d | Field without value | GET /transactions?filter_field=type | None | Send with custAToken | 400, filter_field and filter_value must be provided together | 400 Bad Request, same message | Pass |
+| 4363d1 | Value without field | GET /transactions?filter_value=send | None | Send with custAToken | 400, filter_field and filter_value must be provided together | 400 Bad Request, same message | Pass |
+| 4ef571 | Invalid filter field | GET /transactions?filter_field=nonsense&filter_value=x | None | Send with custAToken | 400, error lists the allowed fields | 500 Internal Server Error | Fail |
+| (not captured) | Unrelated customer sees only own | GET /transactions | custC is not a party to custA or custB transactions | Send with custCToken | 200, no transaction where custC is not a party | 200 OK (body not captured) | Pass (confirm body) |
+| (not captured) | Agent filter with no matches | GET /transactions?filter_field=type&filter_value=refund | Agent is not in any refund | Send with agentToken | 200, empty array | 200 OK (body not captured) | Pass (confirm body) |
+| (not captured) | Case-insensitive status filter | GET /transactions?filter_field=status&filter_value=COMPLETED | custA has completed transactions | Send with custAToken | 200, matches completed items | 200 OK (body not captured) | Pass (confirm body) |
+
+---
+### 2.13 GET /transactions/:id
+
+| ID | Short Title | Endpoint | Pre-conditions | Steps | Expected Status Code + Result | Actual Status Code + Result | Verdict |
+|---|---|---|---|---|---|---|---|
+| 996fd0 | Sender views own send | GET /transactions/:id | Send from the send run | Send with custAToken | 200, own ledger entries only, timeline oldest first | 200 OK | Pass |
+| 3b0555 | Receiver views own send | GET /transactions/:id | Same send | Send with custBToken | 200, own ledger entries only | 200 OK | Pass |
+| 75c051 | Admin views send | GET /transactions/:id | Same send | Send with loginAdminToken | 200, all ledger entries including FEE_POOL | 200 OK | Pass |
+| d1ac32 | Merchant views payment | GET /transactions/:id | mpTxnPartial | Send with merchantToken | 200, merchant's entries only, timeline shows payment | 200 OK | Pass|
+| 45b2ab | Merchant views refund it sent | GET /transactions/:id | refundId1 | Send with merchantToken | 200, type refund, merchant's entries only | 200 OK | Pass |
+| 4407dd | Customer views refund it received | GET /transactions/:id | refundId1 | Send with custAToken | 200, custA's entries only | 200 OK | Pass |
+| 7f0b45 | Admin views reversed payment | GET /transactions/:id | mpTxnReversed | Send with loginAdminToken | 200, status reversed, timeline has reversed event | 200 OK | Pass |
+| 3c6167 | No token | GET /transactions/:id | None | Send with no Authorization header | 401, Missing token | 401 Unauthorized, Missing token | Pass |
+| d9762f | Unknown ID | GET /transactions/:id | Random UUID not in database | Send with custAToken | 404, Transaction not found | 404 Not Found, Transaction not found | Pass |
+| bc8599 | Unrelated customer views send | GET /transactions/:id | custC is not a party | Send with custCToken | 403, You do not have permission to view this transaction | 200 OK | Fail |
+| 8e6277 | Non-party merchant views payment | GET /transactions/:id | Second merchant is not the receiver | Send with second merchant token | 403, same message | 200 OK | Fail  |
+| bbea18 | Agent views send | GET /transactions/:id | Agent is not a party | Send with agentToken | 403, same message | 200 OK | Fail  |
+| 409109 | Customer views payment they didn't make | GET /transactions/:id | custA is not a party to mpTxnPartial | Send with custAToken | 403, same message | 200 OK | Fail (see Defect 1) |
+| 99ccfc | Malformed ID | GET /transactions/:id | None | Send with ID "abc" | Not defined in spec. A 500 is a defect | 500 Internal Server Error | Fail  |
+
+---
+### 2.14 GET /transactions/:id/timeline
+
+| ID | Short Title | Endpoint | Pre-conditions | Steps | Expected Status Code + Result | Actual Status Code + Result | Verdict |
+|---|---|---|---|---|---|---|---|
+| T1 | Sender views send timeline | GET /transactions/:id/timeline | sendTxnId exists | custAToken, no query | 200, array oldest first | 200 OK | Pass  |
+| T2 | Receiver views newest first | GET /transactions/:id/timeline | sendTxnId exists | custBToken, sort_by=desc | 200, newest first | 200 OK | Pass  |
+| T3 | Admin filters refunded events | GET /transactions/:id/timeline | mpTxnPartial has 2 refunds | loginAdminToken, filter_field=event&filter_value=refunded | 200, two refunded events | 200 OK | Pass  |
+| T4 | Merchant views full payment timeline | GET /transactions/:id/timeline | mpTxnPartial with refunds | merchantToken, no query | 200, payment and both refunds in order | 200 OK | Pass |
+| T5 | Admin views reversed timeline | GET /transactions/:id/timeline | mpTxnReversed exists | loginAdminToken, no query | 200, last event reversed | 200 OK | Pass |
+| T6 | Refund receiver views refund timeline | GET /transactions/:id/timeline | refundId1 exists | custAToken, no query | 200, refund timeline | 200 OK | Pass |
+| T7 | Filter by actor role | GET /transactions/:id/timeline | sendTxnId exists | custAToken, filter_field=actorRole&filter_value=customer | 200, only customer actor events | 200 OK | Pass |
+| T8 | Uppercase filter field and value | GET /transactions/:id/timeline | mpTxnPartial exists | merchantToken, filter_field=EVENT&filter_value=REFUNDED | 200, same as T3 | 200 OK | Pass |
+| T9 | No token | GET /transactions/:id/timeline | None | No Authorization header | 401, Missing token | 401, Missing token | Pass |
+| T10 | Unknown ID | GET /transactions/:id/timeline | Random valid UUID not in database | custAToken | 404, Transaction not found | 404, Transaction not found | Pass |
+| T11 | Unrelated customer views timeline | GET /transactions/:id/timeline | custC is not a party | custCToken on sendTxnId | 403, no permission | 200 OK | Fail (Defect bc8599) |
+| T12 | Agent views timeline | GET /transactions/:id/timeline | Agent is not a party | agentToken on sendTxnId | 403, no permission | 200 OK | Fail (Defect bc8599) |
+| T13 | Invalid sort value | GET /transactions/:id/timeline | sendTxnId exists | sort_by=sideways | 400, error names sort_by | 400, "sort_by must be asc or desc" | Pass |
+| T14 | Filter field without value | GET /transactions/:id/timeline | sendTxnId exists | filter_field=event only | 400, fields must be given together | 400, "filter_field and filter_value must be provided together" | Pass |
+| T15 | Invalid filter field name | GET /transactions/:id/timeline | sendTxnId exists | filter_field=nonsense&filter_value=x | 400, error lists allowed fields | 500, "Internal server error" | Fail (Defect f1f0cf) |
+
+---
+
+
+
 ## 3. Defect Reports
 
 ### 3.1 /auth/register
@@ -1026,6 +1188,7 @@ No defects are confirmed for `GET /kyc`
 ---
 
 ### 3.11 POST /transactions/:id/refund
+
 #### Defect 6aac84
 
 | Field | Details |
@@ -1101,7 +1264,90 @@ No defects are confirmed for `GET /kyc`
 
 **Actual:** 500 `Internal server error`.
 
+---
+### 3.12  GET /transactions
+
+#### Defect 4ef571
+
+| Field | Details |
+|---|---|
+| **ID** | 4ef571 *(last 6 characters of `_lab.requestId`)* |
+| **Title** | Invalid filter field returns a server error instead of a 400 |
+| **Severity** | Medium |
+| **Test Case No.** | 4ef571 |
+| **Flag** | The filter validation doesn't reject unknown fields before the query runs |
+
+**Steps to Reproduce**
+1. Send `GET /transactions?filter_field=nonsense&filter_value=x` with a valid customer token.
+
+**Expected:** 400, with an error that lists the allowed fields (`id`, `type`, `status`, `fromUserId`, `toUserId`, `amount`, `fee`, `parentTransactionId`, `createdAt`).
+
+**Actual:** 500 `Internal server error`.
+
+---
+
+### 3.13 GET /transactions/:id
+
+### Defect bc8599
+
+| Field | Details |
+|---|---|
+| **ID** | bc8599 *(last 6 characters of `_lab.requestId`)* |
+| **Title** | Users who aren't a party to a transaction can read it |
+| **Severity** | High |
+| **Test Case No.** | bc8599, 8e6277, bbea18, 409109 |
+| **Flag** | Data exposure. The visibility check on the detail route appears to be missing, and the list route may be affected too |
+
+**Steps to Reproduce**
+1. Unrelated customer (custC) sends `GET /transactions/:id` for a send between custA and custB, with custC's token.
+2. Repeat with a non-party merchant and agent, and with custA on a payment it didn't make.
+
+**Expected:** 403 `You do not have permission to view this transaction`.
+
+**Actual:** 200 OK. The full transaction is returned, including its ledger entries and timeline.
+
+---
+
+#### Defect 99ccfc
+
+| Field | Details |
+|---|---|
+| **ID** | 99ccfc *(last 6 characters of `_lab.requestId`)* |
+| **Title** | Malformed transaction ID causes a server error |
+| **Severity** | Medium |
+| **Test Case No.** | 99ccfc |
+| **Flag** | The spec doesn't define this case, but a 500 is always a defect |
+
+**Steps to Reproduce**
+1. Send `GET /transactions/abc` with a valid customer token.
+
+**Expected:** 400 or 404. The exact status should match how the API handles other invalid input.
+
+**Actual:** 500 `Internal server error`.
+
+---
+
+### 3.14 GET /transactions/:id/timeline
+
+### Defect f1f0cf
+
+| Field | Details |
+|---|---|
+| **ID** | f1f0cf *(last 6 characters of `_lab.requestId`)* |
+| **Title** | Invalid timeline filter field causes a server error |
+| **Severity** | Medium |
+| **Test Case No.** | T15 (f1f0cf) |
+| **Flag** | Same symptom as Defect 4ef571 on `GET /transactions`. Likely the same filter validation code, so check both together |
+
+**Steps to Reproduce**
+1. Send `GET /transactions/:id/timeline?filter_field=nonsense&filter_value=x` with a valid sender token.
+
+**Expected:** 400 with an error that lists the allowed filter fields.
+
+**Actual:** 500 `Internal server error`.
+
+
 ## 4. Individual Reflections
 
-**Arman Kabir (0112230478): POST /auth/register** accepts invalid phone numbers, 5-character passwords and case-sensitive emails POST /auth/login** I used CIT to reduce 24 combinations to 11 cases. All 11 passed, GET /me**, POST /me/pin**, POST /kyc**, GET /kyc**, /transactions/cash-in**, /transactions/send**, /transactions/cash-out**, POST /transactions/merchant-payment, POST /transactions/:id/refund**
+**Arman Kabir (0112230478): POST /auth/register** accepts invalid phone numbers, 5-character passwords and case-sensitive emails POST /auth/login** I used CIT to reduce 24 combinations to 11 cases. All 11 passed, GET /me**, POST /me/pin**, POST /kyc**, GET /kyc**, /transactions/cash-in**, /transactions/send**, /transactions/cash-out**, POST /transactions/merchant-payment, POST /transactions/:id/refund**, GET /transactions**, GET /transactions/:id
 
