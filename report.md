@@ -896,7 +896,63 @@ No defects are confirmed for `GET /kyc`
 
 ### 3.10 POST /transactions/merchant-payment
 
+#### Defect 7dedd5
+
+| Field | Details |
+|---|---|
+| **ID** | 7dedd5 *(last 6 characters of `_lab.requestId`)* |
+| **Title** | Merchant is credited the full amount; the merchant fee is not deducted |
+| **Severity** | High |
+| **Test Case No.** | 7dedd5, 5f501c, ae5a3e, 70186a, 13be5d, 712a5a, 5ded54 (and 59c0ad, 41790e for the same symptom) |
+| **Flag** | Affects every positive case, for BASIC and FULL customers |
+
+**Steps to Reproduce**
+1. Customer pays 1000 to an active merchant with `POST /transactions/merchant-payment`.
+2. Check the merchant's ledger entry for this payment.
+
+**Expected:** Merchant credited +990 (1000 minus fee 10). Customer debited exactly 1000. Fee 10 goes to FEE_POOL.
+
+**Actual:** Merchant credited +1000. The response's fee does not reduce the merchant's credit.
+
+---
+
+#### Defect 59c0ad
+
+| Field | Details |
+|---|---|
+| **ID** | 59c0ad *(last 6 characters of `_lab.requestId`)* |
+| **Title** | Merchant fee rounds down instead of half up for 10050 |
+| **Severity** | Medium |
+| **Test Case No.** | 59c0ad, 41790e |
+| **Flag** | The `merchantFee` field (100) doesn't match the merchant's credit (+10050) in the same response |
+
+**Steps to Reproduce**
+1. Customer pays 10050 to an active merchant.
+
+**Expected:** `merchantFee` = 101 (1% of 10050 is 100.5, rounded half up). Merchant credited +9949.
+
+**Actual:** `merchantFee` = 100. Merchant credited +10050.
+
+---
+
+#### Defect 8cd46f7a
+
+| Field | Details |
+|---|---|
+| **ID** | 9b0afa *(last 6 characters of `_lab.requestId` for N9)* |
+| **Title** | Zero amount on merchant payment causes a server error |
+| **Severity** | High |
+| **Test Case No.** | 9b0afa |
+| **Flag** | Same root cause as the zero-amount defects on send, cash-in and cash-out |
+
+**Steps to Reproduce**
+1. Customer sends `POST /transactions/merchant-payment` with `amount` = `0`.
+
+**Expected:** 400 `amount must be a positive integer (poisha)`.
+
+**Actual:** 500 `Internal server error`.
+
 ## 4. Individual Reflections
 
-**Arman Kabir (0112230478): POST /auth/register** accepts invalid phone numbers, 5-character passwords and case-sensitive emails POST /auth/login** I used CIT to reduce 24 combinations to 11 cases. All 11 passed, GET /me**, POST /me/pin**, POST /kyc**, GET /kyc**, /transactions/cash-in**, /transactions/send**, /transactions/cash-out
+**Arman Kabir (0112230478): POST /auth/register** accepts invalid phone numbers, 5-character passwords and case-sensitive emails POST /auth/login** I used CIT to reduce 24 combinations to 11 cases. All 11 passed, GET /me**, POST /me/pin**, POST /kyc**, GET /kyc**, /transactions/cash-in**, /transactions/send**, /transactions/cash-out**, POST /transactions/merchant-payment, 
 
