@@ -52,6 +52,24 @@ Before CIT there are 24 combinations (4 × 3 × 2). After CIT there are 12. Admi
 | Customer email with admin password | None | Customer and admin exist | Invalid credentials | 401 |
 
 ---
+### 1.3 GET /me
+
+Choices and representative values:
+
+| Choice | Values |
+|---|---|
+| Token | none, active customer, admin, suspended customer, malformed |
+| Account role | customer, admin |
+| Account status | active, suspended |
+
+
+| Choice 1 | Choice 2 | Preconditions | Expected Response | Expected Status |
+|---|---|---|---|---|
+| Active customer token | Role customer, status active | Customer logged in | User object for the customer | 200 |
+| Admin token | Role admin, status active | Admin logged in | User object for the admin | 200 |
+| Suspended customer token | Role customer, status suspended | Customer suspended | Not defined in spec, record actual result | Not defined |
+| No Authorization header | None | None | Missing token | 401 |
+| Malformed token | None | None | Not defined in spec, record actual result | Not defined |
 
 
 ## 2. Test Cases
@@ -103,6 +121,18 @@ Before CIT there are 24 combinations (4 × 3 × 2). After CIT there are 12. Admi
 | 2891c9 | Admin email with wrong password rejected | POST /auth/login | Seeded admin exists | Send admin email with a wrong password | 401, Invalid credentials | 401 Unauthorized, Invalid credentials | Pass |
 | 9694cd | Customer email with admin password rejected | POST /auth/login | Customer and admin exist | Send customer email with the admin's password | 401, Invalid credentials | 401 Unauthorized, Invalid credentials | Pass |
 | 3f8160 | Suspended customer with wrong password rejected | POST /auth/login | Customer suspended | Send suspended customer email with a wrong password | 401, Invalid credentials | 401 Unauthorized, Invalid credentials | Pass |
+
+---
+
+### 2.3 GET /me
+
+| ID | Short Title | Endpoint | Pre-conditions | Steps | Expected Status Code + Result | Actual Status Code + Result | Verdict |
+|---|---|---|---|---|---|---|---|
+| 5d3cf3 | Active customer gets own user | GET /me | Customer logged in | Send GET /me with the customer token | 200, User object with customer's id and email, role customer, status active | 200 OK | Pass |
+| 7676e4 | Admin gets own user | GET /me | Admin logged in | Send GET /me with the admin token | 200, User object with role admin, status active | 200 OK | Pass |
+| 8312a7 | Suspended customer token | GET /me | Customer suspended after login | Send GET /me with the suspended customer token | Not defined in spec, record actual result | 200 OK | Recorded |
+| 1147b9 | No token | GET /me | None | Send GET /me with no Authorization header | 401, Missing token | 401 Unauthorized | Pass |
+| 5e27ff | Malformed token | GET /me | None | Send GET /me with token abc.def.ghi | Not defined in spec, assumed 401 | 401 Unauthorized | Recorded |
 
 ---
 
@@ -167,9 +197,15 @@ Before CIT there are 24 combinations (4 × 3 × 2). After CIT there are 12. Admi
 
 ---
 
-### 2.2 POST /auth/login
+### 3.2 POST /auth/login
 
 No defects were found for `/auth/login`.
+
+---
+
+### 3.3 GET /me
+
+No defects were found for `GET /me`.
 
 ---
 
@@ -178,4 +214,5 @@ No defects were found for `/auth/login`.
 
 **Arman Kabir (0112230478): POST /auth/register** accepts invalid phone numbers, 5-character passwords and case-sensitive emails
                             POST /auth/login** I used CIT to reduce 24 combinations to 11 cases. All 11 passed,
+                            GET /me
 
