@@ -1635,8 +1635,12 @@ No defects are found form `GET /wallet/statement`
 ## 4. Individual Reflections
 
 **Arman Kabir (0112230478): Across the Wallet-Lite testing, I owned the Auth, Transactions and Internal routes, plus the KYC route. For Auth I worked through POST /auth/register, POST /auth/login, GET /me and POST /me/pin, including the PIN lockout sequence. For Transactions I designed and ran the test cases for cash-in, send, cash-out, merchant payment, refund, the transaction list, the transaction detail and the timeline. Most of the defects I documented came from this work, including fee and commission rounding errors, ledger balances that don't follow the running total, a refund fee that doesn't match the merchant's net change, and the most serious one, where users who aren't party to a transaction can read its details and timeline. I also wrote the test plans and report sections for these routes and turned the spec into the five-step method for each endpoint.
+
 Endpoints: POST /auth/register, POST /auth/login, GET /me**, POST /me/pin, POST /kyc**, GET /kyc, /transactions/cash-in, /transactions/send, /transactions/cash-out, POST /transactions/merchant-payment, POST /transactions/:id/refund, GET /transactions, GET /transactions/:id, GET /transactions/:id/timeline, POST /admin/users/:id/status
 
-**Tasniya Khan (): I tested GET /wallet across customer, agent and merchant accounts in each KYC and usage state, plus the admin and no-token cases, and every status code matched what I expected. For GET /wallet/statement, I covered the sort and filter options, the invalid parameter cases and the access rules for each role.
+**Tasniya Khan (011221522): I tested GET /wallet across customer, agent and merchant accounts in each KYC and usage state, plus the admin and no-token cases, and every status code matched what I expected. For GET /wallet/statement, I covered the sort and filter options, the invalid parameter cases and the access rules for each role.
 Endpoints: GET /wallet, GET /wallet/statement
 
+**Anjon Biswas(0112230365): I was responsible for testing the Admin module of the Wallet-Lite API. I worked on KYC submission listing, approval and rejection, agent float management, user suspension and reactivation, and transaction reversal. I configured the Postman environment, managed JWT tokens for different user roles, and performed positive and negative testing to verify authorization, input validation, HTTP status codes, and expected responses. I also worked on test case documentation, response verification, and recording request IDs for defect reporting.
+
+Endpoints: GET /admin/kyc, POST /admin/kyc/:userId/approve, POST /admin/kyc/:userId/reject, POST /admin/agents/:id/float, POST /admin/users/:id/status, POST /admin/transactions/:id/reverse.
